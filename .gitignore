@@ -7,3 +7,17 @@ __pycache__/
 
 # Private local notes and deployment evidence stay out of the public HACS repo.
 project-memory/
+
+
+venv/
+env/
+*.py[cod]
+dist/
+build/
+.uv-cache/
+.ruff_cache/
+.mypy_cache/
+.hypothesis/
+.tox/
+node_modules/
+.build/
