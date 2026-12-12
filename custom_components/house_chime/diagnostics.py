@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from .const import DOMAIN
+from .const import DOMAIN, EVENT_FRONT_DOOR_APPROACH
+from .sources import source_problem
 
 
 async def async_get_config_entry_diagnostics(hass: Any, entry: Any) -> dict[str, Any]:
@@ -16,6 +17,7 @@ async def async_get_config_entry_diagnostics(hass: Any, entry: Any) -> dict[str,
     approach_delay = getattr(config, "approach_delay", None)
     door_guard = getattr(config, "door_guard", None)
     status = data.get("status", {})
+    states = {state.entity_id: state.state for state in hass.states.async_all()}
     return {
         "entry_id": entry.entry_id,
         "config_version": getattr(config, "version", None),
@@ -72,6 +74,17 @@ async def async_get_config_entry_diagnostics(hass: Any, entry: Any) -> dict[str,
                 "approach_suppression_until",
             ),
             "warning": status.get("door_guard_warning"),
+        },
+        "event_sources": {
+            event.id: {
+                "source_entity_id": event.source_entity_id,
+                "source_event_types": list(event.source_event_types),
+                "state": states.get(event.source_entity_id) if event.source_entity_id else None,
+                "problem": source_problem(event.source_entity_id, states),
+                "last_received": status.get(f"last_received_{event.id}"),
+            }
+            for event in getattr(config, "events", [])
+            if event.id != EVENT_FRONT_DOOR_APPROACH
         },
         "last_resolution": last_resolution.to_dict() if last_resolution else None,
     }

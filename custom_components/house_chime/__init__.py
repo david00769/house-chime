@@ -63,6 +63,8 @@ from .const import (
     EVENT_FRONT_DOOR_DOORBELL,
     PLATFORMS,
     SIGNAL_STATUS_UPDATED,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
 )
 from .discovery import (
     discover_device_trackers,
@@ -79,14 +81,24 @@ from .models import (
 )
 from .playback import PlaybackMediaError, play_music_assistant_announcement
 from .pending_policy import approach_pending_policy, interaction_suppression_deadline
-from .repairs import async_create_resolution_issues, async_sync_setup_issues
+from .repairs import (
+    async_create_resolution_issues,
+    async_sync_setup_issues,
+    next_speaker_check_seconds,
+)
 from .resolver import evaluate_door_guard, resolve_announcement
 from .routes import (
     apply_playback_routes,
     normalise_playback_routes,
     validate_playback_routes,
 )
-from .status import initial_status, record_resolution, refresh_presence_status
+from .sources import event_sources, source_delivers
+from .status import (
+    initial_status,
+    record_received,
+    record_resolution,
+    refresh_presence_status,
+)
 from .storage import migrate_config_dict
 
 SERVICE_DISCOVER = "discover"
@@ -198,6 +210,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "approach_wait_started_at": None,
         "approach_wait_until": None,
         "approach_wait_cancel_timer": None,
+        "speaker_check_cancel_timer": None,
+        "speaker_missing_since": {},
     }
     data = hass.data[DOMAIN][entry.entry_id]
     entry.runtime_data = data
@@ -228,7 +242,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
     _register_services(hass)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    await async_sync_setup_issues(hass, config, states)
+    await _async_sync_setup_issues(hass, data)
     return True
 
 
@@ -261,9 +275,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     cancel_timer = data.get("door_guard_cancel_timer") if data else None
     if callable(cancel_timer):
         cancel_timer()
-    approach_cancel_timer = data.get("approach_wait_cancel_timer") if data else None
-    if callable(approach_cancel_timer):
-        approach_cancel_timer()
+    for timer_key in ("approach_wait_cancel_timer", "speaker_check_cancel_timer"):
+        cancel = data.get(timer_key) if data else None
+        if callable(cancel):
+            cancel()
     hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
     if not hass.data.get(DOMAIN):
         for service in (
@@ -439,7 +454,19 @@ def _register_services(hass: HomeAssistant) -> None:
         """Accept automatic source events that do not require continuous state."""
 
         event_id = call.data[CONF_EVENT_ID]
+        data = _first_entry_data(hass)
+        event = next((item for item in data["config"].events if item.id == event_id), None)
+        if event is not None and event.source_entity_id and event_id != EVENT_FRONT_DOOR_APPROACH:
+            # One route per event: House Chime already listens to this event's source.
+            return {
+                "event_id": event_id,
+                "ok": False,
+                "queued": False,
+                "suppressed": False,
+                "errors": [f"event_source_configured:{event.source_entity_id}"],
+            }
         if event_id != EVENT_FRONT_DOOR_APPROACH:
+            record_received(data["status"], event_id)
             return await handle_play(call)
 
         return {
@@ -610,6 +637,8 @@ def _tracked_entity_ids(config: AnnouncementConfig) -> set[str]:
         entity_ids.add(config.door_guard.sensor_entity_id)
     if config.approach_delay.sensor_entity_id:
         entity_ids.add(config.approach_delay.sensor_entity_id)
+    entity_ids.update(event.source_entity_id for event in event_sources(config))
+    entity_ids.update(zone.entity_id for zone in config.zones if zone.selected)
     return entity_ids
 
 
@@ -632,6 +661,7 @@ def _handle_state_change(hass: HomeAssistant, entry_id: str, event: Any) -> None
         entity_id,
         old_state,
         new_state,
+        new_attributes=getattr(event.data.get("new_state"), "attributes", None),
     )
 
 
@@ -641,6 +671,8 @@ def _refresh_for_state_change(
     entity_id: str | None,
     old_state: str | None,
     new_state: str | None,
+    *,
+    new_attributes: dict[str, Any] | None = None,
 ) -> None:
     """Apply runtime changes for one relevant Home Assistant entity."""
 
@@ -684,15 +716,104 @@ def _refresh_for_state_change(
             )
         _refresh_approach_delay_status(hass, data)
         changed = True
+    for source_event in event_sources(data["config"]):
+        if source_event.source_entity_id != entity_id or old_state == new_state:
+            continue
+        changed = True
+        if source_delivers(
+            entity_id,
+            old_state,
+            new_state,
+            new_attributes,
+            source_event.source_event_types,
+        ):
+            _deliver_source_event(hass, data, source_event.id)
+    if entity_id in {zone.entity_id for zone in data["config"].zones if zone.selected}:
+        if _is_offline(old_state) != _is_offline(new_state):
+            changed = True
     if changed:
         _publish_status_updated(hass, data)
         _schedule_setup_issue_sync(hass, data)
 
 
-def _schedule_setup_issue_sync(hass: HomeAssistant, data: dict[str, Any]) -> None:
-    """Refresh Repair issues after a tracked sensor changes health."""
+def _is_offline(state: str | None) -> bool:
+    return state in (None, STATE_UNAVAILABLE, STATE_UNKNOWN)
 
-    coroutine = async_sync_setup_issues(hass, data["config"], _state_map(hass))
+
+def _deliver_source_event(hass: HomeAssistant, data: dict[str, Any], event_id: str) -> None:
+    """Play one event its source just delivered, through the same path as ingest_event."""
+
+    record_received(data["status"], event_id)
+    coroutine = hass.services.async_call(
+        DOMAIN,
+        SERVICE_PLAY,
+        {CONF_EVENT_ID: event_id},
+        blocking=True,
+    )
+    if hasattr(hass, "async_create_task"):
+        hass.async_create_task(coroutine)
+    else:
+        hass.loop.create_task(coroutine)
+
+
+def _speakers_down_since(
+    hass: HomeAssistant,
+    data: dict[str, Any],
+    *,
+    now: datetime,
+) -> dict[str, datetime]:
+    """When each offline selected speaker went offline. A missing one counts from when
+    House Chime first saw it missing."""
+
+    states = {state.entity_id: state for state in hass.states.async_all()}
+    missing_since: dict[str, datetime] = data.setdefault("speaker_missing_since", {})
+    down: dict[str, datetime] = {}
+    for zone in data["config"].zones:
+        if not zone.selected:
+            continue
+        state = states.get(zone.entity_id)
+        if state is None:
+            down[zone.entity_id] = missing_since.setdefault(zone.entity_id, now)
+            continue
+        missing_since.pop(zone.entity_id, None)
+        if _is_offline(state.state):
+            since = getattr(state, "last_changed", None)
+            down[zone.entity_id] = _as_utc(since) if isinstance(since, datetime) else now
+    return down
+
+
+async def _async_sync_setup_issues(hass: HomeAssistant, data: dict[str, Any]) -> None:
+    """Sync setup Repairs, then wake again when an offline speaker reaches the grace."""
+
+    now = datetime.now(timezone.utc)
+    down_since = _speakers_down_since(hass, data, now=now)
+    await async_sync_setup_issues(
+        hass,
+        data["config"],
+        _state_map(hass),
+        speakers_down_since=down_since,
+        now=now,
+    )
+    cancel = data.get("speaker_check_cancel_timer")
+    if callable(cancel):
+        cancel()
+    data["speaker_check_cancel_timer"] = None
+    delay = next_speaker_check_seconds(down_since, now)
+    if delay is None or async_call_later is None:
+        return
+
+    @callback
+    def recheck_speakers(_now: datetime) -> None:
+        data["speaker_check_cancel_timer"] = None
+        _schedule_setup_issue_sync(hass, data)
+
+    data["speaker_check_cancel_timer"] = async_call_later(hass, delay + 1, recheck_speakers)
+
+
+def _schedule_setup_issue_sync(hass: HomeAssistant, data: dict[str, Any]) -> None:
+    """Refresh Repair issues after a tracked entity changes health."""
+
+    coroutine = _async_sync_setup_issues(hass, data)
     if hasattr(hass, "async_create_task"):
         hass.async_create_task(coroutine)
     elif hasattr(hass, "loop"):

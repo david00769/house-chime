@@ -138,6 +138,13 @@ def _install_homeassistant_stubs() -> None:
     class SensorEntity(EntityBase):
         pass
 
+    class RestoreSensor(SensorEntity):
+        async def async_get_last_state(self):
+            return None
+
+        async def async_get_last_sensor_data(self):
+            return None
+
     class SensorDeviceClass:
         TIMESTAMP = "timestamp"
 
@@ -196,6 +203,7 @@ def _install_homeassistant_stubs() -> None:
     selector.MediaSelectorConfig = MediaSelectorConfig
     selector.MediaSelector = MediaSelector
     sensor_component.SensorEntity = SensorEntity
+    sensor_component.RestoreSensor = RestoreSensor
     sensor_component.SensorDeviceClass = SensorDeviceClass
     binary_sensor_component.BinarySensorEntity = BinarySensorEntity
     switch_component.SwitchEntity = SwitchEntity

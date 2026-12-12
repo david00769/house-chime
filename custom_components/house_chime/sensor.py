@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from homeassistant.components.sensor import RestoreSensor, SensorDeviceClass
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.config_entries import ConfigEntry
@@ -12,8 +12,11 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import BUS_EVENT_STATUS_UPDATED, DOMAIN, SIGNAL_STATUS_UPDATED
 from .status import (
+    RESTORED_KEYS,
     SENSOR_DESCRIPTIONS,
+    TIMESTAMP_KEYS,
     StatusEntityDescription,
+    restore_status_value,
     status_native_value,
 )
 
@@ -27,8 +30,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     )
 
 
-class HouseChimeStatusSensor(SensorEntity):
-    """Status sensor backed by integration runtime state."""
+class HouseChimeStatusSensor(RestoreSensor):
+    """Status sensor backed by integration runtime state.
+
+    Sensors in RESTORED_KEYS seed their status value from before a restart, so the
+    dashboard does not go blank at every restart (status.restore_status_value).
+    """
 
     _attr_has_entity_name = True
     _attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -45,7 +52,7 @@ class HouseChimeStatusSensor(SensorEntity):
         self._attr_name = description.name
         self._attr_unique_id = f"{entry.entry_id}_{description.key}"
         self._attr_icon = description.icon
-        if description.key in {"approach_suppression_until", "approach_wait_until"}:
+        if description.key in TIMESTAMP_KEYS:
             self._attr_device_class = SensorDeviceClass.TIMESTAMP
 
     @property
@@ -100,6 +107,15 @@ class HouseChimeStatusSensor(SensorEntity):
         return {}
 
     async def async_added_to_hass(self) -> None:
+        if self.description.key in RESTORED_KEYS:
+            last_state = await self.async_get_last_state()
+            last_data = await self.async_get_last_sensor_data()
+            restore_status_value(
+                self._status,
+                self.description.key,
+                last_data.native_value if last_data else None,
+                dict(last_state.attributes) if last_state else None,
+            )
         self.async_on_remove(
             async_dispatcher_connect(
                 self.hass,

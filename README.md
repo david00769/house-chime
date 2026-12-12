@@ -35,6 +35,9 @@ announcements on may work, but have not been tested (see
   Assistant it checks the speakers and the audio file. If something is wrong, it
   records the reason in diagnostic entities and raises a Home Assistant Repair,
   instead of reporting a success.
+- **It tells you before an event is missed.** It raises a Repair when an
+  event's source disappears or becomes unavailable, and when a selected speaker
+  has been offline for 10 minutes, without waiting for the next visitor.
 
 ## Requirements
 
@@ -59,7 +62,8 @@ sections:
 - **Household:** the people in the house, their presence, priority and fallback,
   and each person's playback preferences.
 - **Announcements:** for Approach, Package and Doorbell, whether each is on, its
-  recording, the sound before it, and its duplicate window.
+  recording, the sound before it, and its duplicate window. Package and Doorbell
+  also take the **source** House Chime listens to.
 - **Playback:** the speakers, the daytime volume, per-speaker volumes, and
   bedtime behaviour.
 - **Rules & diagnostics:** Approach timing, the quiet time after the door opens
@@ -76,7 +80,23 @@ The [setup guide](docs/install.md) covers each section in detail.
 ## Connect your doorbell and package events
 
 House Chime does not detect anything itself. Your doorbell or camera
-integration does, and an automation passes the event on:
+integration does. Choose that entity as the event's **source** in
+**Configure > Announcements > Package** (or **Doorbell**), and House Chime
+listens to it directly:
+
+- an **event entity**, such as a doorbell's ring event (you can limit it to
+  event types such as `ring`);
+- a **button** or **helper button**, pressed when the event happens;
+- a **binary sensor** or **toggle helper** that turns on when it happens.
+
+Because House Chime owns the source, it can tell you when the source breaks: if
+the entity is deleted or becomes unavailable, it raises a Home Assistant Repair
+naming the event, instead of staying silent until the next delivery. The
+**Package last received** and **Doorbell last received** sensors show when each
+last arrived, and keep their value across restarts.
+
+If you would rather pass the event on from your own automation, leave the source
+empty and call `house_chime.ingest_event`:
 
 ```yaml
 triggers:
@@ -91,7 +111,9 @@ actions:
 ```
 
 Use `front_door_package` for a package delivery. A Doorbell event also cancels
-any Approach that is waiting, and starts the quiet time after a visitor.
+any Approach that is waiting, and starts the quiet time after a visitor. Each
+event has one route: while it has a source, `ingest_event` refuses it with
+`event_source_configured`, so the two cannot both play.
 
 Approach works differently: you choose its presence sensor in **Rules &
 diagnostics**, and House Chime watches that sensor itself. Do not also call House
@@ -104,7 +126,7 @@ is not.
 
 | Action | What it is for |
 | --- | --- |
-| `house_chime.ingest_event` | Pass on a Doorbell or Package event from your own automation. It follows every rule: duplicates, quiet hours and presence. |
+| `house_chime.ingest_event` | Pass on a Doorbell or Package event from your own automation, for an event without a source. It follows every rule: duplicates, quiet hours and presence. |
 | `house_chime.resolve` | A dry run: what an event would do now, without playing. |
 | `house_chime.play` | Play an event now, as a deliberate test. A test button may pass `skip_duplicate_suppression: true`; real automations should not. |
 | `house_chime.discover` | List the people and speakers House Chime can use. |
@@ -150,7 +172,10 @@ Blueprints**, then create an automation from it.
 
 1. Look at the **Last failure reason** entity on the House Chime device, and at
    **Settings > Repairs**. An unreachable audio file, a missing or unsuitable
-   speaker and a missing Music Assistant are all reported there.
+   speaker, a speaker offline for 10 minutes, an event source that is gone or
+   unavailable, and a missing Music Assistant are all reported there. If nothing
+   played and there is no Repair, check **Package last received** or **Doorbell
+   last received**: if it did not change, the event never reached House Chime.
 2. If a speaker is missing, choose it again in **Configure > Playback >
    Speakers**. Music Assistant and Home Assistant can rename speakers after an
    update, a restore or rediscovery. The form suggests likely matches by name,

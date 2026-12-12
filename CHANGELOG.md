@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.7.0
+
+- **Event sources.** Package and Doorbell each take a source in
+  **Announcements**: an event entity (optionally limited to event types such as
+  `ring`), a button or helper button, or a binary sensor or toggle helper. House
+  Chime listens to it directly, as it does for Approach's presence sensor, so no
+  separate automation is needed. Creation at startup and a return from
+  `unavailable` never count as an event; a never-pressed button's first press does.
+- **One route per event.** While an event has a source, `ingest_event` refuses it
+  with `event_source_configured:<entity>`, so a leftover automation cannot make it
+  play twice. Events without a source work as before.
+- **Repairs before an event is missed.** A Repair names the event whose source has
+  been deleted or is unavailable, and another lists selected speakers that have
+  been offline for 10 minutes. Both clear by themselves when the entity returns.
+  Until now House Chime only found these problems when an event arrived, or not at
+  all when nothing could arrive.
+- **Status that survives a restart.** New **Package last received** and **Doorbell
+  last received** sensors show when each event last reached House Chime. They, and
+  the last played, failed and resolved events and the last failure reason, keep
+  their values across a Home Assistant restart instead of showing `unknown`.
+- **Review / Dry Run** and diagnostics show each event's source, its state and any
+  problem.
+- Configuration version 6 adds an empty source to each event; existing setups are
+  unchanged until a source is chosen.
+- Document the Google Home package route (a helper button exposed to Google, run
+  by a Script Editor voice command) and what it cannot detect, and scope the
+  earlier advice against voice-command bridges to person events.
+
 ## 0.6.2
 
 The integration's code is unchanged from 0.6.1.

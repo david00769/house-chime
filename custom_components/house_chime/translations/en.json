@@ -49,6 +49,14 @@
     "door_sensor_problem": {
       "title": "Front-door sensor needs attention",
       "description": "Door-open suppression cannot be verified because {problem}. Restore the entity or select a different sensor in House Chime options."
+    },
+    "event_source_problem": {
+      "title": "{event_name} announcements have lost their source",
+      "description": "House Chime listens to a source for {event_name}, but {problem}, so {event_name} cannot be announced. Restore the entity, or choose a different source under Announcements in House Chime options. If the source is a helper that another system (such as a Google Home routine) turns on, check that system too."
+    },
+    "speakers_unavailable": {
+      "title": "Announcement speakers are offline",
+      "description": "These selected speakers have been unavailable for at least {minutes} minutes, so announcements cannot play on them: {speakers}. Check that the speakers or the amplifier behind them are on the network, or reselect the current speakers under Playback in House Chime options."
     }
   },
   "options": {
@@ -243,10 +251,14 @@
           "enabled": "Enable Package",
           "default_voice_id": "Default voice",
           "common_trigger_sound": "Pre-sound",
-          "duplicate_window_seconds": "Duplicate window"
+          "duplicate_window_seconds": "Duplicate window",
+          "source_entity_id": "Package source",
+          "source_event_types": "Event types that count"
         },
         "data_description": {
-          "duplicate_window_seconds": "Ignore repeated Package detections for this many seconds."
+          "duplicate_window_seconds": "Ignore repeated Package detections for this many seconds.",
+          "source_entity_id": "The entity House Chime listens to for Package: an event entity, a button or helper button, or a binary sensor or toggle helper that turns on. House Chime raises a Repair if it disappears or becomes unavailable. Leave empty only if your own automation calls Receive source event instead.",
+          "source_event_types": "For an event entity only: the event types that mean a package arrived (for example ring). Leave empty to count every event."
         }
       },
       "event_front_door_doorbell": {
@@ -256,10 +268,14 @@
           "enabled": "Enable Doorbell",
           "default_voice_id": "Default voice",
           "common_trigger_sound": "Pre-sound",
-          "duplicate_window_seconds": "Duplicate window"
+          "duplicate_window_seconds": "Duplicate window",
+          "source_entity_id": "Doorbell source",
+          "source_event_types": "Event types that count"
         },
         "data_description": {
-          "duplicate_window_seconds": "Ignore repeated Doorbell events for this many seconds."
+          "duplicate_window_seconds": "Ignore repeated Doorbell events for this many seconds.",
+          "source_entity_id": "The entity House Chime listens to for Doorbell: an event entity, a button or helper button, or a binary sensor or toggle helper that turns on. House Chime raises a Repair if it disappears or becomes unavailable. Leave empty only if your own automation calls Receive source event instead.",
+          "source_event_types": "For an event entity only: the event types that mean the doorbell was pressed (for example ring). Leave empty to count every event."
         }
       },
       "quiet": {
@@ -285,7 +301,7 @@
       },
       "door_guard": {
         "title": "Approach timing & suppression",
-        "description": "Avoid announcing the same front-door encounter twice. House Chime waits while a person remains at the door, then cancels the pending Approach if they leave, the front door opens, or a Doorbell event arrives. Doorbell and Package are never delayed. Package and Doorbell source automations use Receive source event; the configured person sensor is the only automatic Approach path. Play now is a deliberate manual bypass.\n\nCurrent behaviour:\n{behavior_preview}",
+        "description": "Avoid announcing the same front-door encounter twice. House Chime waits while a person remains at the door, then cancels the pending Approach if they leave, the front door opens, or a Doorbell event arrives. Doorbell and Package are never delayed. Package and Doorbell listen to the source chosen on their own pages; the configured person sensor is the only automatic Approach path. Play now is a deliberate manual bypass.\n\nCurrent behaviour:\n{behavior_preview}",
         "data": {
           "approach_sensor_entity_id": "Person presence sensor",
           "approach_delay_seconds": "Wait before announcing",
