@@ -21,3 +21,4 @@ build/
 .tox/
 node_modules/
 .build/
+.coverage

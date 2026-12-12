@@ -343,7 +343,7 @@ class PlaybackTest(unittest.IsolatedAsyncioTestCase):
             "media_player.juke_input",
             "on",
             {
-                "friendly_name": "Sugarloaf Juke Main Floor Input",
+                "friendly_name": "Juke Main Floor Input",
                 "device_class": "receiver",
                 "source": "Airplay2",
                 "supported_features": 2432,

@@ -390,9 +390,9 @@ def test_options_flow_zones_shows_available_juke_airplay2_music_assistant_target
                 ma_attrs(),
             ),
             FakeState(
-                "media_player.sugarloaf_juke_main_floor_input",
+                "media_player.juke_main_floor_input",
                 "on",
-                "Sugarloaf Juke Main Floor Input",
+                "Juke Main Floor Input",
                 {
                     "device_class": "receiver",
                     "source": "Airplay2",
