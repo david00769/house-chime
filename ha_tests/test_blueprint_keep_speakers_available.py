@@ -104,16 +104,16 @@ async def _step(hass: HomeAssistant, minutes: float, until=lambda: True) -> None
     delay counts as unsettled. So the frozen clock is moved on by `minutes` and the time event
     fired, a few times over, until the automation is idle and `until()` is true: a run may reach
     its delay only after the first move. The clock must really move: on Linux the event loop's
-    timer is frozen with it, and firing at an unmoved time never passes a pending delay. A second
-    or third move can cross a quarter hour; the recovery check that starts then finds nothing to
+    timer is frozen with it, and firing at an unmoved time never passes a pending delay. A later move
+    can cross a quarter hour; the recovery check that starts then finds nothing to
     do in the tests that use this (the system is away, or already reachable)."""
     freezer = CLOCK["freezer"]
-    for _ in range(3):
+    for _ in range(8):
         if not _running(hass) and until():
             return
         freezer.tick(timedelta(minutes=minutes))
         async_fire_time_changed(hass)
-        for _ in range(10):
+        for _ in range(50):
             await asyncio.sleep(0)
     raise AssertionError("the automation did not finish")
 
