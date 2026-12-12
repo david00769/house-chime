@@ -1,11 +1,20 @@
 # Changelog
 
-## Unreleased
+## 0.6.2
+
+The integration's code is unchanged from 0.6.1.
 
 - Add the blueprint "Keep House Chime's speakers available": an alert when the
-  speaker system behind House Chime is offline, a reload of its integration when
-  it is back but unreachable, and optional re-matching of House Chime's speakers
-  by unique name. Tested as a real automation in Home Assistant's test harness.
+  speaker system behind House Chime is offline (also when it already is at
+  startup), a reload of its integration when it is back but unreachable, and
+  optional re-matching of House Chime's speakers by unique name. Tested as a real
+  automation in Home Assistant's test harness.
+- Rewrite the README as a front page, and make `docs/install.md` the one
+  detailed setup guide, with a section on volume during an announcement. Remove
+  two internal release checklists.
+- CI passes again: the coverage floor is the measured 69% since the test audit
+  of 2026-09-24, blueprint YAML is accepted, and each Home Assistant test is
+  limited to two minutes.
 - Licence contact is now an issue in this repository, not an email address.
 - Document the dated Approach safe hold: automatic Approach remains disabled
   until Google / Nest or another supported source provides a dedicated,

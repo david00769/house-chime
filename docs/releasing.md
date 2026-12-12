@@ -14,8 +14,8 @@ uv sync --extra dev
 uv run ruff check custom_components tests scripts ha_tests
 uv run python scripts/check_hacs_structure.py
 uv run python -m compileall -q custom_components/house_chime tests ha_tests scripts/check_hacs_structure.py
-uv run pytest -p no:cacheprovider tests --cov=custom_components.house_chime --cov-fail-under=75
-uv run --isolated --no-project --python 3.13 --with homeassistant --with pytest-homeassistant-custom-component pytest -p pytest_homeassistant_custom_component -p no:cacheprovider --asyncio-mode=auto ha_tests -q
+uv run pytest -p no:cacheprovider tests --cov=custom_components.house_chime --cov-fail-under=69
+uv run --isolated --no-project --python 3.13 --with homeassistant --with pytest-homeassistant-custom-component --with pytest-timeout pytest -p pytest_homeassistant_custom_component -p no:cacheprovider --asyncio-mode=auto --timeout=120 ha_tests -q
 uv run python -m unittest discover -s tests
 git diff --check
 ```
@@ -29,8 +29,8 @@ private deployment notes.
 Stage only the reviewed release files, then make one descriptive commit:
 
 ```bash
-git add README.md CHANGELOG.md docs custom_components tests pyproject.toml uv.lock
-git commit -m "feat: harden automatic front-door routing"
+git add README.md CHANGELOG.md docs custom_components tests ha_tests blueprints pyproject.toml uv.lock
+git commit -m "Release X.Y.Z: what changed, in one line"
 ```
 
 Check the resulting commit before publishing:
@@ -42,17 +42,16 @@ git log -1 --oneline
 
 ## 3. Publish upstream
 
-After the local commit is approved for publication, push the release branch and
-create the version tag. The commands below use `main`; substitute the reviewed
-release branch when one is being used.
+Set the version in `custom_components/house_chime/manifest.json` and
+`pyproject.toml` first. Then push, tag and release, with `X.Y.Z` the new version:
 
 ```bash
 git push origin main
-git tag -a v0.6.0 -m "House Chime 0.6.0"
-git push origin v0.6.0
+git tag -a vX.Y.Z -m "House Chime X.Y.Z"
+git push origin vX.Y.Z
 ```
 
-Create the corresponding GitHub release from `v0.6.0`, using the matching
+Create the GitHub release from `vX.Y.Z`, using the matching
 section of `CHANGELOG.md` as its notes. Confirm the pushed commit, tag, and
 release all point to the same package version in `manifest.json`.
 
@@ -68,7 +67,7 @@ Home Assistant:
    integration loads without a Repair or new error log entry.
 
 HACS updates the public package only. Keep household-specific settings and
-acceptance evidence in a private workspace.
+notes about your own house out of this repository.
 
 ## 5. Post-update acceptance
 

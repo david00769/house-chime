@@ -1,148 +1,128 @@
-# Install
+# Setup guide
 
-## HACS Custom Repository
+This guide goes through House Chime's settings in the order you meet them. The
+[README](../README.md) has the short version: what House Chime does, how to
+install it, and how to connect a doorbell.
 
-1. Open HACS in Home Assistant.
-2. Open custom repositories.
-3. Add the House Chime repository URL.
-4. Select category `Integration`.
-5. Install House Chime.
-6. Restart Home Assistant.
-7. Add the integration from `Settings -> Devices & services`.
+## Install
 
-For maintainers updating an existing HACS installation, follow the
-[release and deployment runbook](releasing.md). It covers the reviewed commit,
-upstream publication, HACS update, and safe post-update checks.
+1. In HACS, open **Custom repositories** and add
+   `https://github.com/david00769/house-chime` with the type **Integration**.
+2. Install **House Chime** and restart Home Assistant.
+3. Go to **Settings > Devices & services > Add integration > House Chime**.
 
-## Configure
+After a restart, House Chime loads by itself. If it shows as not loaded, use
+**Settings > Devices & services > House Chime > Reload**, then look at the Home
+Assistant log and at **Settings > Repairs**. A reload should only ever be a
+one-off recovery.
 
-After adding the integration, open `Configure`. House Chime exposes four
-sections:
+All settings are under **Settings > Devices & services > House Chime >
+Configure**, in four sections: Household, Announcements, Playback, and Rules &
+diagnostics.
 
-- `Household`: people and presence, priority and fallback context, and
-  per-person playback preferences.
-- `Announcements`: event controls, personalisation, and event-first voice media
-  configuration. Each Approach, Package, and Doorbell form contains its enabled
-  state, default voice, pre-sound, and duplicate window.
-- `Playback`: Music Assistant speakers, shared daytime volume, per-speaker
-  overrides, bedtime and quiet-hours behavior, and effective-volume summaries.
-- `Rules & diagnostics`: Approach timing & suppression and Review / Dry Run,
-  including the continuous-presence wait, live door state, cancellation reason,
-  expiry, and readiness by event.
+## Household
 
-Keep configuration entry points out of operator dashboards. A House Chime
-dashboard may show readiness, configured speaker status, presence/listener
-status, generated per-person playback switches, dry-run buttons, and
-intentional audible test buttons, but `Configure speakers` tiles or direct
-configuration links belong in Devices & Services.
+Choose the Home Assistant people who live in the house, their priority, and the
+fallback used when nobody is home.
 
-Shared speakers cannot make a broadcast inaudible to one physical person. A
-person's playback switch means "do not use this person as a reason to play"
-while they are home. If another present person has playback enabled, House
-Chime plays once using that enabled person's personalisation. If everyone home
-is muted, it records an intentional `all_present_people_muted` suppression.
-The generated switches appear on the House Chime device page and can be added
-to any dashboard without hard-coding names into this public package.
+Each person gets a playback switch on the House Chime device. Shared speakers
+cannot make an announcement silent for one person in the room, so the switch
+means "do not play because of this person". In practice:
 
-`People home`, `Enabled listeners home`, and `Muted listeners home` refresh
-whenever a configured person or that person's fallback device tracker changes
-state. To make these align with an existing household-presence policy, select
-the same Home Assistant people in `Household people` and add the same trusted
-trackers under each person's `Playback preferences`. House Chime does not use
-dashboard cards or their templates as an input.
+- If several people are home and any of them has playback on, House Chime plays
+  once, with the voice and pre-sound of the highest-priority person who has it
+  on. A person with playback off does not silence the others.
+- If everyone at home has playback off, House Chime stays quiet on purpose and
+  records the reason `all_present_people_muted`, not a failure.
+- If nobody is home, it uses the fallback you set, and can still play.
 
-## Upload Media
+**People home**, **Enabled listeners home** and **Muted listeners home** update
+whenever one of these people, or a device tracker you added for them under
+**Playback preferences**, changes state. To make them agree with the rest of your
+house, choose the same people and trusted trackers that your other presence rules
+use. House Chime reads presence only from those entities, never from a
+dashboard.
 
-House Chime does not upload or generate audio files. Use Home Assistant's
-existing media flow:
+## Announcements
 
-1. Open Home Assistant Media.
-2. Upload MP3 audio to Local Media, for example `announcements/front-door.mp3`.
-3. Open `Settings -> Devices & services -> House Chime -> Configure ->
-   Announcements -> Voice media`.
-4. Select the uploaded files with the media picker.
+For each of Approach, Package and Doorbell, set whether it is on, its recording
+(the voice media), the optional sound before it, and its duplicate window: the
+time in which a repeat of the same event is ignored.
 
-If the media picker is unavailable in a Home Assistant version, enter a raw
-path in the same event-first voice media form, such as:
+House Chime plays audio files that are already in Home Assistant's media
+library; it does not record or generate audio. To add one:
+
+1. Open **Media** in Home Assistant.
+2. Upload an MP3 to **Local Media**, for example as
+   `announcements/front-door.mp3`.
+3. In **Configure > Announcements > Voice media**, choose it with the media
+   picker.
+
+If the media picker is not available in your version of Home Assistant, type the
+path into the same form instead:
 
 ```text
 media-source://media_source/local/announcements/front-door.mp3
 ```
 
-House Chime signs the selected Local Media URL at playback time before sending
-it to Music Assistant. Keep using the normal HA Media upload flow; you do not
-need to expose files manually under `/local`.
+When it plays, House Chime turns the file's path into a short-lived signed link
+and checks that the link works before handing it to Music Assistant. You do not
+need to make the media folder public. If the link cannot be signed or fetched,
+the announcement fails with a clear reason and a Repair, instead of being
+reported as played.
 
-Before handoff, House Chime probes the playback URL. If Home Assistant would
-reject the URL or the file cannot be fetched, the play service records a clear
-failure and creates a Repair issue instead of reporting the announcement as
-played.
+## Playback
 
-Stock Lovelace buttons do not show service response bodies. When a manual play
-button appears to do nothing, check the House Chime diagnostic entities first:
+Choose the speakers, the daytime volume, any per-speaker volumes, and the bedtime
+hours in which announcements are quieter or skip chosen speakers. The form shows
+the volume each speaker will actually get.
 
-- `Last failure reason`
-- `Last failed event`
-- `Last resolution valid`
+### Choosing speakers
 
-The House Chime Activity event entity is the most direct signal that a backend
-service call actually ran. Status sensors refresh from a House Chime bus event
-after `resolve`, `play`, and speaker updates; if the Activity event updates but
-status sensors do not, reload the integration and update House Chime.
+The speakers must be Music Assistant players that can make announcements. The
+speaker picker hides players that are unavailable and entities that cannot take
+an announcement. With Juke Audio, choose the AirPlay players that Music Assistant
+shows for the Juke's inputs, not the Juke's own zone or input controls.
 
-Then check `Settings -> Repairs` for House Chime issues. URL signing failures,
-unreachable Local Media URLs, missing media, missing zones, and a missing Music
-Assistant service are intended to show there. Incompatible speaker selections
-also show there. For Music Assistant playback, select media players that support
-Music Assistant announcements rather than Juke-native zone/control entities.
-For Juke Audio AirPlay2 zones, select the Music Assistant-presented
-`media_player` entities. House Chime hides unavailable players and raw
-input/control entities that cannot be passed to `music_assistant.play_announcement`.
+If two speakers have the same name, the entity ID shown next to each tells them
+apart.
 
-If a Repair says a selected speaker is missing or incompatible after a Home
-Assistant, Music Assistant, restore, or device rediscovery event, re-open
-`Configure -> Playback -> Speakers` and reselect the current Music Assistant
-player. Saved `media_player` entity IDs can change over time. After the event
-resolves cleanly, House Chime clears stale Repair issues for that event.
+Saved speakers are stored as entity IDs, and those can change: Music Assistant
+or Home Assistant may create a speaker again under a new ID after an update, a
+restore or rediscovery. When a saved speaker goes missing, House Chime raises a
+Repair, and the Speakers form lists the missing ones with likely current matches.
+These are only suggestions: House Chime changes nothing until you choose the
+speaker and save. The blueprint described in the README can re-match speakers
+automatically where a name is unique.
 
-The Speakers form shows missing saved speakers and suggested current matches
-when it can infer them from friendly names or entity IDs. Treat those
-suggestions as review hints, not automatic migration. House Chime will not
-replace a missing speaker unless you select the current entity before saving.
-For scripted support workflows, `house_chime.set_speakers` can replace the
-saved speaker list through HA Services while still rejecting unavailable or
-incompatible targets.
+To replace the speaker list from a script instead of the form, call
+`house_chime.set_speakers` with the entity IDs. It saves the list only if every
+speaker in it is a current Music Assistant speaker that can make announcements;
+otherwise the saved list is left as it was.
 
-`Selected target zones` is the saved configured speaker list. If an individual
-event is suppressed or resolves to no playable targets, inspect the
-last-resolution diagnostic detail instead of treating the configured speaker
-summary as the per-event target list.
+**Selected target zones** shows the saved speaker list. It is not the list an
+announcement used: quiet hours, unavailable speakers and the checks can narrow
+that. The last-resolution details on the House Chime device show what a
+particular announcement did.
 
-After a Home Assistant restart, House Chime should load automatically. If it
-shows `not_loaded`, use `Settings -> Devices & services -> House Chime ->
-Reload`, then check Home Assistant logs and Repairs. A manual reload should be a
-temporary recovery step, not the normal operating model.
+### Volume during an announcement
 
-## No-Audio Smoke Test
+House Chime asks Music Assistant to play the announcement at the volume you set,
+and afterwards puts each speaker's own volume back, so music that was playing
+carries on at the level it had. Music Assistant applies its own announcement
+settings to the request, including an upper limit; in testing, announcements
+asked for at 80% played at 75%, whatever the speaker's own volume. Those settings
+are in Music Assistant, under each player.
 
-Use these services before live playback:
+### Playback routes
 
-- `house_chime.discover`
-- `house_chime.resolve`
+Some whole-house amplifiers take audio on a few inputs and let each room choose
+which input it plays. Music Assistant plays to an input, so a room that is set to
+a different input stays silent. Playback routes fix that: each route names a
+speaker House Chime plays to, the input name, and the rooms (output zones) that
+must be switched to that input first.
 
-Use `house_chime.set_speakers` when the selected speaker list needs to be
-repaired through HA Services. It accepts multiple `media_player` entities and
-persists only currently compatible Music Assistant announcement targets.
-
-Use `house_chime.set_playback_routes` when compatible targets still need
-physical output zones switched to the matching input before audio is audible.
-This is common with whole-home amplifiers where Music Assistant plays to an
-input and separate media-player entities control which source each output zone
-hears. Route rules are validated before they are saved, and stale routes fail
-before playback so a play button does not report success while the amplifier is
-listening to the wrong source.
-
-Example route service data:
+Set them with `house_chime.set_playback_routes`, for example:
 
 ```yaml
 playback_routes:
@@ -153,81 +133,102 @@ playback_routes:
       - media_player.living_room_zone
 ```
 
-The `Review / Dry Run` configuration step performs the same kind of non-audible
-validation for all three built-in events.
+House Chime checks routes when they are saved: the speaker, the rooms and the
+input must all exist and be available, and the rooms must be able to change
+input. Each announcement applies only the routes for the speakers it plays on.
+If a saved route has gone stale, the announcement fails before anything is sent
+to Music Assistant, rather than playing to a room that cannot hear it.
 
-Do not call `house_chime.play` during quiet hours unless an audible test is
-intended.
+## Rules & diagnostics
 
-Manual dashboard play-test buttons may pass
-`skip_duplicate_suppression: true` so a deliberate repeat test is not blocked
-by the event duplicate window. It never bypasses door-aware Approach
-suppression. Source automations should use `house_chime.ingest_event` and leave
-that option off.
+### Approach timing
 
-## Delayed Approach and door-aware suppression
+Approach is for someone who has stayed at the door. It needs a presence
+`binary_sensor` that is `on` for as long as a person is at the front door; see
+[Front-door event routing](front-door-event-routing.md) before choosing one.
 
-In `Configure -> Rules & diagnostics -> Approach timing & suppression`, select
-a person-presence `binary_sensor` that remains `on` while someone is at the
-front door. Set `Wait before announcing` from 0 to 300 seconds; the default is
-30 seconds. House Chime starts the timer on an off-to-on transition and plays
-Approach only if the person remains continuously detected until the deadline.
+Under **Approach timing & suppression**, choose that sensor and set **Wait before
+announcing**, from 0 to 300 seconds (30 by default). The wait starts when the
+sensor turns on, and Approach plays only if the sensor stays on for the whole
+wait. Further `on` updates do not restart it.
 
-House Chime cancels the pending Approach if the person sensor turns off,
-becomes unknown or unavailable, the front door opens, or
-`house_chime.ingest_event` receives a Doorbell event. The cancellation is not queued or
-replayed and does not update duplicate-suppression history. Repeated `on`
-updates do not extend the deadline.
+A waiting Approach is cancelled if the sensor turns off, becomes `unknown` or
+`unavailable`, the front door opens, or a Doorbell event arrives. A cancelled
+Approach is dropped: it is not queued or played later, and it does not use up
+the duplicate window. A wait in progress is also dropped when House Chime
+reloads or Home Assistant restarts, and a sensor that is already on at startup
+does not set off an announcement.
 
-The configured person sensor is the automatic delayed-Approach trigger. Do not
-keep an automation that calls either `house_chime.ingest_event` or
-`house_chime.play` when that **same** sensor turns on. Those competing paths
-make one person encounter ambiguous; `play` also remains immediate and bypasses
-the automatic wait. Manual Approach calls remain immediate so operators can
-deliberately test playback.
+House Chime watches this sensor itself. Do not also have an automation on the
+same sensor call `house_chime.ingest_event` or `house_chime.play`: that would be
+a second path for the same visitor, and `play` would skip the wait.
+`house_chime.ingest_event` refuses Approach for this reason. A deliberate
+`house_chime.play` of Approach still plays straight away, for testing.
 
-`house_chime.ingest_event` accepts automatic Package and Doorbell events only.
-It rejects `front_door_approach`, because an event cannot prove that a person
-remains at the door for the configured wait.
+### Quiet time after the door or the doorbell
 
-On the same screen, select a front-door `binary_sensor` and set
-`After-door or Doorbell quiet time` from 0 to 3600 seconds. The default 180 seconds is 3
-minutes. Leaving either sensor unselected disables only that rule.
+On the same screen, choose the front door's `binary_sensor` and set **After-door
+or Doorbell quiet time**, from 0 to 3600 seconds (180 by default). Approach does
+not play while the door is open, nor for that long after it opens or the doorbell
+is pressed. Doorbell and Package announcements are not affected. Leaving either
+sensor unset turns off only the rule that uses it.
 
-Approach announcements are dropped while the door sensor is open and for the
-configured time after it opens or a Doorbell event arrives. Doorbell and package
-announcements continue.
-House Chime does not queue, defer, or replay suppressed attempts, and those
-attempts do not update duplicate-suppression history.
+Each time the door opens, or the doorbell is pressed, the quiet time starts
+again. With 0 seconds, Approach is held back only while the door is open. After a
+restart, an open door starts a new quiet time and a closed door starts none. If
+the door sensor is missing, `unknown` or `unavailable`, Approach is allowed and a
+configuration warning is shown; a quiet time already running stays in force.
 
-Every closed-to-open transition and Doorbell event restarts the cooldown. Zero seconds means
-open-door suppression only. A restart discards the prior deadline: if the door
-is currently open, House Chime establishes a fresh cooldown; if closed, no
-cooldown starts. A missing, unknown, or unavailable sensor fails open and is
-reported as a configuration warning. An already-running cooldown remains
-active.
+If more than one speaker group is due to play, House Chime checks these rules
+again before each one. If nothing has played yet, the announcement counts as
+held back on purpose; if one group has already played, the rest are cancelled
+and a warning records that it was only partly played.
 
-Review / Dry Run reports the live door state, active reason, UTC expiry, and
-event readiness. The integration device also exposes Approach waiting,
-Approach wait until, Approach suppression active, and Approach suppression
-until entities. The wait is runtime-only: a reload or restart discards it, and
-an already-on person sensor does not create a stale post-startup announcement.
+The House Chime device shows **Approach waiting**, **Approach wait until**,
+**Approach suppression active** and **Approach suppression until**, for
+dashboards and troubleshooting.
 
-## Automation Pattern
+### Review / Dry Run
 
-Use the real source integration as the automation trigger for **Package** and
-**Doorbell**, add House Chime conditions when useful, then call
-`house_chime.ingest_event`. For automatic Approach, configure one continuous
-person-presence binary sensor in `Rules & diagnostics` and let House Chime own
-that sensor transition. Do not add an Approach source automation: automatic
-Approach service calls are rejected.
+**Review / Dry Run** shows, for each event, whether it is ready, the door's
+current state, and any wait or quiet time with its end, without playing
+anything.
 
-Example shape:
+## Testing without sound, and with it
+
+Before playing anything, use:
+
+- `house_chime.discover`, to list the people and speakers House Chime can use;
+- `house_chime.resolve`, or **Review / Dry Run**, to see what an event would do.
+
+For an audible test, call `house_chime.play`. A test button may pass
+`skip_duplicate_suppression: true` so that repeated tests are not caught by the
+duplicate window; it never skips the Approach door rules. Real automations should
+use `house_chime.ingest_event` and leave that option off. Please do not test
+during quiet hours unless you mean to.
+
+A dashboard button that calls a service does not show the result, so if a test
+seems to do nothing, look at these entities on the House Chime device:
+
+- **Activity**: updates whenever House Chime handles an event. If it updates but
+  the status entities do not, reload the integration and update House Chime.
+- **Last failure reason**, **Last failed event** and **Last resolution valid**.
+
+Then look at **Settings > Repairs**. The
+[example dashboard](examples/lovelace-dashboard.yaml) gathers these in one place,
+with dry-run and test buttons. Keep settings links off a household dashboard;
+settings belong under Devices & services.
+
+## Connecting events
+
+Use your doorbell or camera integration as the automation trigger for Doorbell
+and Package, add House Chime's conditions if you want them, and call
+`house_chime.ingest_event`:
 
 ```yaml
 triggers:
   - trigger: event
-    event_type: source_integration_package_detected
+    event_type: your_package_detected   # your camera integration's own trigger
 conditions:
   - condition: house_chime.ready
   - condition: house_chime.event_enabled
@@ -239,20 +240,6 @@ actions:
       event_id: front_door_package
 ```
 
-House Chime does not own source-event capture; it owns event resolution,
-diagnostics, and playback. A bridge helper can be appropriate when an external
-platform exposes only a person event, but a short fixed reset is an event pulse,
-not proof that someone is still at the door. See [Front-door event
-routing](front-door-event-routing.md) before using a helper for Approach.
-
-**Approach safe hold (status 2026-08-03):** leave Approach disabled until the
-source publishes a dedicated, continuous front-door person-presence sensor with
-both person-present (`on`) and person-left (`off`) transitions. A Google / Nest
-person-detected event, event bridge, timed helper, or inferred template does
-not meet that requirement. Package and Doorbell routes remain available.
-
-Delayed Approach is the exception to the last sentence: House Chime directly
-listens to the configured person-presence binary sensor so it can enforce one
-continuous configurable wait. Package and Doorbell still originate in their source
-integrations and call `house_chime.ingest_event`; the Doorbell call also cancels
-any pending Approach and starts the configurable encounter quiet time.
+Use `front_door_doorbell` for the doorbell. A Doorbell event also cancels a
+waiting Approach and starts the quiet time. For Approach there is no
+automation; choose its sensor as described above.

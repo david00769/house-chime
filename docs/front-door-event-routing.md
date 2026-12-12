@@ -5,10 +5,10 @@ It separates *what a source detected* from *what should be announced*, so a
 camera's general motion never becomes a spoken visitor announcement by
 accident.
 
-> **Approach safe hold — status 2026-08-03.** Automatic Approach is disabled
-> in the reference deployment. It remains disabled until the selected Google /
-> Nest source, or another supported source, exposes a reliable continuous
-> person-presence state. Package and Doorbell continue to be supported.
+> **Approach and Google / Nest, as of 2026-08-03.** Google / Nest doorbells
+> report a "person detected" event, but not whether the person is still there,
+> so they cannot drive Approach yet. Leave Approach off with them until a source
+> provides continuous person presence. Package and Doorbell work as normal.
 
 ## The supported event model
 
@@ -33,8 +33,8 @@ either `house_chime.ingest_event` or `house_chime.play`. Two paths for the same
 encounter can create duplicate work and make the delay/cancellation policy hard
 to reason about.
 
-`house_chime.play` is an intentional immediate operator action. Use it for an
-approved manual audio test, not an event-source automation. Keep
+`house_chime.play` plays straight away, on purpose. Use it for a deliberate
+audio test, not in an automation that reacts to an event. Keep
 `skip_duplicate_suppression` off unless deliberately testing duplicate policy.
 
 `house_chime.ingest_event` accepts Package and Doorbell only. It rejects
@@ -74,13 +74,11 @@ announcements without turning person or general-motion events into a false
 loitering claim. Keep any event bridge disabled rather than changing it into a
 fixed-duration presence helper.
 
-## Privacy review
+## Sharing configuration
 
-This public integration documents signal types, not a particular household.
-Keep camera names, entity IDs, internal URLs, addresses, voice profiles,
-recordings, logs, screenshots, and deployment evidence in a private workspace.
-Use neutral placeholders in examples and remove identifying metadata before
-sharing a configuration or diagnostic export.
+When you share a configuration or a diagnostics export, for example in an issue,
+replace camera names, entity IDs, internal addresses and anything else that
+identifies your house with neutral placeholders.
 
 ## Google Home / Nest person events
 
@@ -122,7 +120,7 @@ following semantics to Home Assistant:
 | `unknown` / `unavailable` reporting | Lets House Chime stop treating an uncertain source as confirmed presence. |
 | Stable entity identity across reloads and restarts | Prevents a source change from silently changing the operating policy. |
 
-As of the status date above, the Google / Nest path provides a person-detected
+As of 2026-08-03, the Google / Nest path provides a person-detected
 event but not the required person-present and person-left state pair. That is
 the missing infrastructure. A Google-side event bridge, a timed reset helper,
 or a template that guesses departure does not satisfy this contract. Reassess
@@ -159,7 +157,7 @@ supported integration publishes the five capabilities above.
   announcement.
 - A person who remains continuously present for the whole wait produces one
   Approach announcement.
-- No manual audio test is run during quiet hours or without household approval.
+- No audible test is run during quiet hours, or without the household knowing.
 
 If any item fails, leave the audio path disabled or use non-audible dry runs
 while correcting the source routing. Do not work around an uncertain presence
