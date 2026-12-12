@@ -317,11 +317,6 @@ covers that:
   the available Music Assistant speaker with exactly the same name. That happens
   only if one speaker has that name, and only if every unavailable speaker can be
   matched; otherwise nothing changes.
-- **Speaker volume (optional, off by default).** Music Assistant plays an
-  announcement relative to the speaker's own volume, so a speaker that comes back
-  quiet after a restart (one came back at 20%) makes the chime hard to hear. With a
-  minimum volume set, any House Chime speaker below it is raised to it, as long as
-  it is not playing, so music someone turned down on purpose is left alone.
 
 It needs two entities: one that is `home` or `on` while the speaker system is on
 the network (a UniFi or router device tracker, or a ping sensor), and any entity

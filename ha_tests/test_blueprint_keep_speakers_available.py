@@ -44,8 +44,6 @@ class Calls:
         self.set_speakers: list[dict] = []
         self.created: list[dict] = []
         self.dismissed: list[dict] = []
-        self.volume: list[dict] = []
-        hass.services.async_register("media_player", "volume_set", lambda c: self.volume.append(dict(c.data)))
         hass.services.async_register("notify", "phone", lambda c: self.notify.append(dict(c.data)))
         hass.services.async_register("persistent_notification", "create",
                                      lambda c: self.created.append(dict(c.data)))
@@ -61,8 +59,7 @@ class Calls:
 
 
 async def _setup(hass: HomeAssistant, tmp_path: Path, *, rematch: bool = False,
-                 presence: str = "home", zone: str = "idle", notify: str = "notify.phone",
-                 min_volume: int = 0) -> Calls:
+                 presence: str = "home", zone: str = "idle", notify: str = "notify.phone") -> Calls:
     hass.config.config_dir = str(tmp_path)
     target = tmp_path / "blueprints/automation/david00769"
     target.mkdir(parents=True)
@@ -75,7 +72,7 @@ async def _setup(hass: HomeAssistant, tmp_path: Path, *, rematch: bool = False,
     assert await async_setup_component(hass, "automation", {"automation": {"use_blueprint": {
         "path": f"david00769/{BLUEPRINT.name}",
         "input": {"presence": PRESENCE, "reachable": ZONE, "notify_action": notify,
-                  "rematch_speakers": rematch, "min_speaker_volume": min_volume},
+                  "rematch_speakers": rematch},
     }}})
     await hass.async_block_till_done()
     return calls
@@ -273,31 +270,3 @@ async def test_a_speaker_without_a_name_is_left_alone(hass: HomeAssistant, tmp_p
     await _later(hass, 3)
     assert calls.set_speakers == []
 
-
-async def _speakers_rejoin(hass: HomeAssistant, levels: dict[str, tuple[str, float]]) -> None:
-    for entity_id, (state, level) in levels.items():
-        hass.states.async_set(entity_id, state, {"volume_level": level})
-    hass.states.async_set(SPEAKERS, f"{len(levels)} speakers selected", {"zones": list(levels)})
-    hass.states.async_set(PRESENCE, "home")
-    await _later(hass, 3)
-
-
-async def test_raises_a_speaker_that_came_back_quiet(hass: HomeAssistant, tmp_path: Path) -> None:
-    calls = await _setup(hass, tmp_path, presence="not_home", min_volume=80)
-    await _speakers_rejoin(hass, {"media_player.main_floor": ("idle", 0.2),
-                                  "media_player.upper_level": ("idle", 0.9)})
-    assert len(calls.volume) == 1
-    assert calls.volume[0]["entity_id"] == ["media_player.main_floor"]
-    assert calls.volume[0]["volume_level"] == 0.8
-
-
-async def test_leaves_a_playing_speaker_alone(hass: HomeAssistant, tmp_path: Path) -> None:
-    calls = await _setup(hass, tmp_path, presence="not_home", min_volume=80)
-    await _speakers_rejoin(hass, {"media_player.main_floor": ("playing", 0.2)})
-    assert calls.volume == []
-
-
-async def test_volume_is_left_alone_by_default(hass: HomeAssistant, tmp_path: Path) -> None:
-    calls = await _setup(hass, tmp_path, presence="not_home")
-    await _speakers_rejoin(hass, {"media_player.main_floor": ("idle", 0.2)})
-    assert calls.volume == []
