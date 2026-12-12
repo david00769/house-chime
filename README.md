@@ -291,7 +291,38 @@ When saved speakers are missing, the Speakers form lists the stale entity IDs
 and shows best-effort current matches by friendly name or entity ID. These are
 operator review hints only. House Chime does not automatically remap speakers
 because friendly names and areas are not unique enough to guarantee the intended
-playback target.
+playback target. The blueprint below can do it for you, but only where a name is
+unique.
+
+## Keeping speakers available
+
+If the amplifier or streamer behind House Chime's speakers drops off the network,
+announcements fail without a sound, and nobody notices until the doorbell rings.
+The blueprint
+[`keep_speakers_available.yaml`](blueprints/automation/david00769/keep_speakers_available.yaml)
+covers that:
+
+- **Alert.** When the speaker system has been off the network, or unreachable by
+  Home Assistant, for a set time (10 minutes by default), it creates a persistent
+  notification and, optionally, sends a message through a notify action such as
+  `notify.mobile_app_your_phone`. When the system is back, the notification clears
+  and you are told.
+- **Recovery.** While the system is on the network, every 15 minutes and two
+  minutes after it rejoins, the blueprint reloads its integration if Home
+  Assistant still cannot reach it. Some integrations stay in "setup error" after
+  an outage until they are reloaded.
+- **Re-matching speakers (optional, off by default).** Music Assistant sometimes
+  brings a speaker back under a new entity ID, which leaves House Chime pointing
+  at a dead one. With this on, each unavailable House Chime speaker is replaced by
+  the available Music Assistant speaker with exactly the same name. That happens
+  only if one speaker has that name, and only if every unavailable speaker can be
+  matched; otherwise nothing changes.
+
+It needs two entities: one that is `home` or `on` while the speaker system is on
+the network (a UniFi or router device tracker, or a ping sensor), and any entity
+of the system's own integration, such as one of its zones. To install it, import
+the blueprint from its GitHub URL in `Settings -> Automations & scenes ->
+Blueprints`, then create an automation from it.
 
 ## Events
 
@@ -336,6 +367,6 @@ separate private planning workspace.
 MIT up to commit `9f8020b`; david00769's later work is under the
 [PolyForm Noncommercial License 1.0.0](LICENSES/PolyForm-Noncommercial-1.0.0.md),
 free for personal, hobby, research, educational, charitable and government use.
-Commercial use needs a license from [david00769](https://github.com/david00769)
-(davidsiroky@me.com).
+Commercial use needs a license from [david00769](https://github.com/david00769);
+ask by opening an issue in this repository.
 See [LICENSE](LICENSE).

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add the blueprint "Keep House Chime's speakers available": an alert when the
+  speaker system behind House Chime is offline, a reload of its integration when
+  it is back but unreachable, and optional re-matching of House Chime's speakers
+  by unique name. Tested as a real automation in Home Assistant's test harness.
+- Licence contact is now an issue in this repository, not an email address.
 - Document the dated Approach safe hold: automatic Approach remains disabled
   until Google / Nest or another supported source provides a dedicated,
   continuous person-present / person-left state, rather than a one-shot person

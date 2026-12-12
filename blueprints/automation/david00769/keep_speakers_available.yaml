@@ -1,0 +1,256 @@
+blueprint:
+  name: Keep House Chime's speakers available
+  author: david00769
+  homeassistant:
+    min_version: "2024.10.0"
+  description: >-
+    Tells you when the speaker system that House Chime plays through goes offline, and puts
+    things right when it comes back.
+
+
+    House Chime fails without a sound when its speakers are unavailable, and nobody notices
+    until the doorbell rings. This blueprint watches two things: whether the speaker system is
+    on the network (a UniFi or router device tracker, or a ping sensor), and whether Home
+    Assistant can reach it (any entity of its integration, such as one of its zones).
+
+
+    **Alert.** When either has been wrong for the time you choose, it creates a persistent
+    notification and, if you give a notify action, sends a message. When the system is back
+    after an alert-length outage, it clears the notification and says so.
+
+
+    **Recovery.** While the system is on the network, every 15 minutes and two minutes after it
+    rejoins: if the integration still cannot reach it, the integration is reloaded (some stay
+    in "setup error" after an outage until they are). Optionally, it then repairs House
+    Chime's speaker list. Music Assistant sometimes brings a speaker back under a new entity
+    id, which leaves House Chime pointing at a dead one. With **Re-match speakers** on, each
+    unavailable speaker is replaced by the available Music Assistant speaker with the same
+    name, but only if exactly one has that name, and only if every unavailable speaker can be
+    matched. Otherwise nothing changes, and you choose the speakers again in House Chime >
+    Configure > Playback.
+  domain: automation
+  source_url: https://github.com/david00769/house-chime/blob/main/blueprints/automation/david00769/keep_speakers_available.yaml
+  input:
+    presence:
+      name: Speaker system on the network
+      description: >-
+        An entity that is `home` or `on` while the speaker system (amplifier, streamer) is on
+        the network, for example its UniFi device tracker or a ping binary sensor.
+      selector:
+        entity:
+          filter:
+            - domain: [device_tracker, binary_sensor]
+    reachable:
+      name: An entity of its integration
+      description: >-
+        Any entity the speaker system's own integration provides, such as one of its zones.
+        It is `unavailable` while Home Assistant cannot reach the system, and its integration is
+        the one that is reloaded.
+      selector:
+        entity: {}
+    offline_minutes:
+      name: Alert after (minutes)
+      description: How long the system must be offline or unreachable before you are told. Long enough to ride out a reboot.
+      default: 10
+      selector:
+        number:
+          min: 1
+          max: 120
+          unit_of_measurement: min
+    notify_action:
+      name: Notify action (optional)
+      description: >-
+        A notify action to message as well as the persistent notification, for example
+        `notify.mobile_app_your_phone`. Leave empty for the persistent notification only.
+      default: ""
+      selector:
+        text: {}
+    rematch_speakers:
+      name: Re-match House Chime's speakers
+      description: Replace an unavailable House Chime speaker with the one available Music Assistant speaker of the same name.
+      default: false
+      selector:
+        boolean: {}
+    speakers_sensor:
+      name: House Chime speakers sensor
+      description: House Chime's "Selected target zones" sensor, which lists its chosen speakers. Used only for re-matching.
+      default: sensor.house_chime_selected_target_zones
+      selector:
+        entity:
+          filter:
+            - domain: sensor
+
+# Parallel, so that a recovery run waiting for Music Assistant never holds up an alert.
+mode: parallel
+max: 10
+max_exceeded: silent
+
+trigger_variables:
+  presence_entity: !input presence
+  reachable_entity: !input reachable
+
+triggers:
+  - trigger: template
+    id: offline
+    value_template: >-
+      {{ states(presence_entity) not in ['home', 'on']
+         or states(reachable_entity) in ['unavailable', 'unknown'] }}
+    for:
+      minutes: !input offline_minutes
+  # The template trigger above fires only when the system goes offline, not if it already was
+  # when Home Assistant started or automations were reloaded. This catches the start.
+  - trigger: homeassistant
+    id: startup
+    event: start
+  - trigger: state
+    id: back
+    entity_id: !input presence
+    to: ["home", "on"]
+  - trigger: state
+    id: back
+    entity_id: !input reachable
+    from: ["unavailable", "unknown"]
+  - trigger: state
+    id: recover
+    entity_id: !input presence
+    to: ["home", "on"]
+    for:
+      minutes: 2
+  - trigger: time_pattern
+    id: recover
+    minutes: "/15"
+
+variables:
+  presence_entity: !input presence
+  reachable_entity: !input reachable
+  offline_minutes: !input offline_minutes
+  notify_action: !input notify_action
+  rematch: !input rematch_speakers
+  speakers_sensor: !input speakers_sensor
+  present: "{{ states(presence_entity) in ['home', 'on'] }}"
+  reachable: "{{ states(reachable_entity) not in ['unavailable', 'unknown'] }}"
+  system: >-
+    {%- set device = device_id(reachable_entity) -%}
+    {{ (device_attr(device, 'name_by_user') or device_attr(device, 'name')) if device
+       else state_attr(reachable_entity, 'friendly_name') or reachable_entity }}
+  notification_id: "house_chime_speakers_{{ reachable_entity | replace('.', '_') }}"
+
+actions:
+  # After a start, give integrations the alert delay to come up before judging.
+  - if:
+      - condition: trigger
+        id: startup
+    then:
+      - delay:
+          minutes: !input offline_minutes
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: [offline, startup]
+          # Read afresh: a startup run has just waited, and the system may be back by now.
+          - condition: template
+            value_template: >-
+              {{ states(presence_entity) not in ['home', 'on']
+                 or states(reachable_entity) in ['unavailable', 'unknown'] }}
+        sequence:
+          - variables:
+              title: "{{ system }} offline"
+              message: >-
+                {{ system }} has been
+                {{ 'off the network' if states(presence_entity) not in ['home', 'on']
+                   else 'on the network, but Home Assistant cannot reach it' }}
+                for {{ offline_minutes | int }} minutes or more, so House Chime's announcements
+                cannot play. Check its power and its network connection. This clears by itself
+                once it is back.
+          - action: persistent_notification.create
+            data:
+              notification_id: "{{ notification_id }}"
+              title: "{{ title }}"
+              message: "{{ message }}"
+          - if:
+              - condition: template
+                value_template: "{{ notify_action | trim != '' }}"
+            then:
+              - action: "{{ notify_action | trim }}"
+                data:
+                  title: "{{ title }}"
+                  message: "{{ message }}"
+
+      # Back: the notification is cleared whenever the system is fully back (dismissing one that
+      # is not there does nothing). The "back" message is sent only when the entity that just
+      # recovered had been out for at least the alert delay, so a short blip that never raised
+      # an alert sends nothing either. An outage split between the two entities, or one that
+      # spans a restart, may clear without a "back" message.
+      - conditions:
+          - condition: trigger
+            id: back
+          - condition: template
+            value_template: "{{ present and reachable }}"
+        sequence:
+          - action: persistent_notification.dismiss
+            data:
+              notification_id: "{{ notification_id }}"
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ notify_action | trim != ''
+                     and trigger.from_state is not none and trigger.to_state is not none
+                     and (trigger.to_state.last_changed - trigger.from_state.last_changed).total_seconds()
+                         >= offline_minutes * 60 }}
+            then:
+              - action: "{{ notify_action | trim }}"
+                data:
+                  title: "{{ system }} back"
+                  message: "{{ system }} is back, and Home Assistant can reach it again."
+
+      - conditions:
+          - condition: trigger
+            id: recover
+          - condition: template
+            value_template: "{{ present }}"
+        sequence:
+          - if:
+              - condition: template
+                value_template: "{{ not reachable }}"
+            then:
+              - action: logbook.log
+                data:
+                  name: "{{ system }}"
+                  message: "is on the network but unreachable; reloading its integration."
+              - action: homeassistant.reload_config_entry
+                target:
+                  entity_id: "{{ reachable_entity }}"
+              # Time for Music Assistant to find the system's speakers again.
+              - delay:
+                  minutes: 3
+          - if:
+              - condition: template
+                value_template: "{{ rematch }}"
+            then:
+              - variables:
+                  zones: "{{ state_attr(speakers_sensor, 'zones') or [] }}"
+                  repaired: >-
+                    {%- set players = integration_entities('music_assistant') | select('match', 'media_player\\.')
+                         | reject('is_state', ['unavailable', 'unknown']) | list -%}
+                    {%- set ns = namespace(ids=[]) -%}
+                    {%- for z in zones -%}
+                      {%- if states(z) not in ['unavailable', 'unknown'] -%}
+                        {%- set ns.ids = ns.ids + [z] -%}
+                      {%- else -%}
+                        {%- set name = state_attr(z, 'friendly_name') -%}
+                        {%- set match = (players | select('is_state_attr', 'friendly_name', name) | list) if name else [] -%}
+                        {%- if match | count == 1 -%}{%- set ns.ids = ns.ids + match -%}{%- endif -%}
+                      {%- endif -%}
+                    {%- endfor -%}
+                    {{ ns.ids }}
+              - if:
+                  - condition: template
+                    value_template: "{{ zones | count > 0 and repaired | count == zones | count and repaired != zones }}"
+                then:
+                  - action: house_chime.set_speakers
+                    data:
+                      entity_ids: "{{ repaired }}"
+                  - action: logbook.log
+                    data:
+                      name: House Chime
+                      message: "re-matched its speakers by name: {{ repaired | join(', ') }} (were {{ zones | join(', ') }})."
