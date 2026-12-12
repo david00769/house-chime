@@ -39,6 +39,6 @@ jobs:
       - name: Run against Home Assistant's real event loop
         run: >-
           uv run --no-project --with homeassistant
-          --with pytest-homeassistant-custom-component pytest
+          --with pytest-homeassistant-custom-component --with pytest-timeout pytest
           -p pytest_homeassistant_custom_component -p no:cacheprovider
-          --asyncio-mode=auto ha_tests -q
+          --asyncio-mode=auto --timeout=120 ha_tests -q

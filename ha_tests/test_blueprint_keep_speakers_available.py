@@ -97,7 +97,7 @@ def _running(hass: HomeAssistant) -> bool:
     return any(entity.action_script.is_running for entity in hass.data[AUTOMATIONS].entities)
 
 
-async def _step(hass: HomeAssistant, minutes: float, until=lambda: True) -> None:
+async def _step(hass: HomeAssistant, minutes: float, until=lambda: True, fire_all: bool = False) -> None:
     """Move the clock past a delay a run is waiting out, and let the run finish.
 
     Waiting for Home Assistant to settle would sit out the delay in real time, because a run in a
@@ -106,13 +106,16 @@ async def _step(hass: HomeAssistant, minutes: float, until=lambda: True) -> None
     its delay only after the first move. The clock must really move: on Linux the event loop's
     timer is frozen with it, and firing at an unmoved time never passes a pending delay. A later move
     can cross a quarter hour; the recovery check that starts then finds nothing to
-    do in the tests that use this (the system is away, or already reachable)."""
+    do in the tests that use this (the system is away, or already reachable).
+
+    `fire_all` fires every pending timer, whatever its time. The startup tests need it: the start
+    run's delay is scheduled while Home Assistant is starting, and on Linux it never fell due."""
     freezer = CLOCK["freezer"]
     for _ in range(8):
         if not _running(hass) and until():
             return
         freezer.tick(timedelta(minutes=minutes))
-        async_fire_time_changed(hass)
+        async_fire_time_changed(hass, fire_all=fire_all)
         for _ in range(50):
             await asyncio.sleep(0)
     raise AssertionError("the automation did not finish")
@@ -227,7 +230,7 @@ async def test_alerts_when_already_offline_at_startup(hass: HomeAssistant, tmp_p
     hass.set_state(CoreState.not_running)
     calls = await _setup(hass, tmp_path, presence="not_home")
     await _start(hass)
-    await _step(hass, 11, until=lambda: calls.notify)
+    await _step(hass, 11, until=lambda: calls.notify, fire_all=True)
     assert len(calls.notify) == 1
     assert calls.created and calls.created[0]["title"] == "Amplifier Zone offline"
 
@@ -237,7 +240,7 @@ async def test_no_alert_at_startup_when_it_comes_up_in_time(hass: HomeAssistant,
     calls = await _setup(hass, tmp_path, zone="unavailable")
     await _start(hass)
     hass.states.async_set(ZONE, "idle", {"friendly_name": "Amplifier Zone"})
-    await _step(hass, 11)
+    await _step(hass, 11, fire_all=True)
     assert calls.notify == [] and calls.created == []
 
 
