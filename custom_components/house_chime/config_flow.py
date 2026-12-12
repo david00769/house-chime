@@ -313,7 +313,7 @@ class HouseChimeOptionsFlow(config_entries.OptionsFlow):
                     ),
                     vol.Optional(
                         "trigger_sound",
-                        default=_media_selector_default(
+                        description=_media_suggestion(
                             event.trigger_sound_by_context.get(person.id)
                         ),
                     ): _media_selector(),
@@ -665,7 +665,7 @@ class HouseChimeOptionsFlow(config_entries.OptionsFlow):
             ): selector.SelectSelector(selector.SelectSelectorConfig(options=voice_options)),
             vol.Optional(
                 "common_trigger_sound",
-                default=_media_selector_default(event.common_trigger_sound),
+                description=_media_suggestion(event.common_trigger_sound),
             ): _media_selector(),
             vol.Optional(
                 "duplicate_window_seconds",
@@ -731,7 +731,7 @@ class HouseChimeOptionsFlow(config_entries.OptionsFlow):
         fields = {
             vol.Optional(
                 _media_field(voice.id, event_id),
-                default=_media_selector_default(voice.media_by_event.get(event_id)),
+                description=_media_suggestion(voice.media_by_event.get(event_id)),
             ): _media_selector()
             for voice in config.voices
         }
@@ -1096,10 +1096,16 @@ def _media_selector():
     return str
 
 
-def _media_selector_default(value: str | None) -> dict[str, str]:
+def _media_suggestion(value: str | None) -> dict[str, Any]:
+    """Pre-fill a media field without making it a default.
+
+    Home Assistant's media selector rejects an empty default, so a form whose media was
+    unset could not be saved; and a default would refill a field the user cleared.
+    """
+
     if not value:
-        return {}
-    return {"media_content_id": value, "media_content_type": "audio/mpeg"}
+        return {"suggested_value": None}
+    return {"suggested_value": {"media_content_id": value, "media_content_type": "audio/mpeg"}}
 
 
 def _media_value(value: Any) -> str:

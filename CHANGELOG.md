@@ -22,6 +22,10 @@
   their values across a Home Assistant restart instead of showing `unknown`.
 - **Review / Dry Run** and diagnostics show each event's source, its state and any
   problem.
+- Fix: an event, person or voice whose media was unset could not be saved in the
+  options form (Home Assistant's media selector rejected the empty default), and a
+  media field, like a source, could not be cleared. Fields are now pre-filled, not
+  defaulted.
 - Configuration version 6 adds an empty source to each event; existing setups are
   unchanged until a source is chosen.
 - Document the Google Home package route (a helper button exposed to Google, run

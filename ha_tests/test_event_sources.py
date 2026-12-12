@@ -216,3 +216,31 @@ async def test_a_restored_failure_clears_when_an_announcement_then_succeeds(hass
     )
     await hass.async_block_till_done()
     assert hass.states.get(sensor).state == "unknown"
+
+
+@pytest.mark.usefixtures("enable_custom_integrations")
+async def test_an_event_without_a_pre_sound_can_be_saved_with_a_source(hass) -> None:
+    """Home Assistant's media selector rejects an empty default, so a form with one could
+    never be saved."""
+
+    hass.states.async_set(CHIME, "unknown", {"event_types": ["ring"]})
+    config = AnnouncementConfig(events=[EventConfig(id="front_door_doorbell", name="Doorbell")])
+    entry = await _setup(hass, config)
+
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    for step in ("announcements", "events", "event_front_door_doorbell"):
+        flow = await hass.config_entries.options.async_configure(
+            flow["flow_id"], {"next_step_id": step}
+        )
+    assert flow["step_id"] == "event_front_door_doorbell"
+
+    result = await hass.config_entries.options.async_configure(
+        flow["flow_id"],
+        {"source_entity_id": CHIME, "source_event_types": ["ring"]},
+    )
+
+    assert result["type"] == "create_entry"
+    (doorbell,) = result["data"][CONF_ACTIVE_CONFIG]["events"]
+    assert doorbell["source_entity_id"] == CHIME
+    assert doorbell["source_event_types"] == ["ring"]
+    assert not doorbell["common_trigger_sound"]
