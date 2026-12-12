@@ -27,7 +27,9 @@ blueprint:
     unavailable speaker is replaced by the available Music Assistant speaker with the same
     name, but only if exactly one has that name, and only if every unavailable speaker can be
     matched. Otherwise nothing changes, and you choose the speakers again in House Chime >
-    Configure > Playback.
+    Configure > Playback. Also optionally, a House Chime speaker that came back quiet is
+    raised to a minimum volume while it is not playing, because Music Assistant plays an
+    announcement relative to the speaker's own volume.
   domain: automation
   source_url: https://github.com/david00769/house-chime/blob/main/blueprints/automation/david00769/keep_speakers_available.yaml
   input:
@@ -71,6 +73,19 @@ blueprint:
       default: false
       selector:
         boolean: {}
+    min_speaker_volume:
+      name: Minimum speaker volume
+      description: >-
+        If one of House Chime's speakers is below this volume while it is not playing, raise it
+        to this volume. Music Assistant plays an announcement relative to the speaker's own
+        volume, so a speaker that comes back quiet after a restart makes the chime hard to hear.
+        0 turns this off.
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 100
+          unit_of_measurement: "%"
     speakers_sensor:
       name: House Chime speakers sensor
       description: House Chime's "Selected target zones" sensor, which lists its chosen speakers. Used only for re-matching.
@@ -126,6 +141,7 @@ variables:
   offline_minutes: !input offline_minutes
   notify_action: !input notify_action
   rematch: !input rematch_speakers
+  min_volume: !input min_speaker_volume
   speakers_sensor: !input speakers_sensor
   present: "{{ states(presence_entity) in ['home', 'on'] }}"
   reachable: "{{ states(reachable_entity) not in ['unavailable', 'unknown'] }}"
@@ -254,3 +270,30 @@ actions:
                     data:
                       name: House Chime
                       message: "re-matched its speakers by name: {{ repaired | join(', ') }} (were {{ zones | join(', ') }})."
+          # A speaker that came back quiet: raise it, unless it is playing (someone may have
+          # turned their music down on purpose).
+          - variables:
+              quiet: >-
+                {%- set ns = namespace(ids=[]) -%}
+                {%- for z in (state_attr(speakers_sensor, 'zones') or []) -%}
+                  {%- set level = state_attr(z, 'volume_level') -%}
+                  {%- if min_volume | float(0) > 0 and level is number
+                         and level < min_volume | float(0) / 100
+                         and states(z) not in ['playing', 'unavailable', 'unknown'] -%}
+                    {%- set ns.ids = ns.ids + [z] -%}
+                  {%- endif -%}
+                {%- endfor -%}
+                {{ ns.ids }}
+          - if:
+              - condition: template
+                value_template: "{{ quiet | count > 0 }}"
+            then:
+              - action: media_player.volume_set
+                target:
+                  entity_id: "{{ quiet }}"
+                data:
+                  volume_level: "{{ min_volume | float(0) / 100 }}"
+              - action: logbook.log
+                data:
+                  name: House Chime
+                  message: "raised {{ quiet | join(', ') }} to {{ min_volume | int }}% so announcements can be heard."

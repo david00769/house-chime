@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
+from homeassistant.components.automation import DATA_COMPONENT as AUTOMATIONS
 from homeassistant.core import CoreState, HomeAssistant, ServiceCall
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
@@ -39,6 +40,8 @@ class Calls:
         self.set_speakers: list[dict] = []
         self.created: list[dict] = []
         self.dismissed: list[dict] = []
+        self.volume: list[dict] = []
+        hass.services.async_register("media_player", "volume_set", lambda c: self.volume.append(dict(c.data)))
         hass.services.async_register("notify", "phone", lambda c: self.notify.append(dict(c.data)))
         hass.services.async_register("persistent_notification", "create",
                                      lambda c: self.created.append(dict(c.data)))
@@ -54,7 +57,8 @@ class Calls:
 
 
 async def _setup(hass: HomeAssistant, tmp_path: Path, *, rematch: bool = False,
-                 presence: str = "home", zone: str = "idle", notify: str = "notify.phone") -> Calls:
+                 presence: str = "home", zone: str = "idle", notify: str = "notify.phone",
+                 min_volume: int = 0) -> Calls:
     hass.config.config_dir = str(tmp_path)
     target = tmp_path / "blueprints/automation/david00769"
     target.mkdir(parents=True)
@@ -67,7 +71,7 @@ async def _setup(hass: HomeAssistant, tmp_path: Path, *, rematch: bool = False,
     assert await async_setup_component(hass, "automation", {"automation": {"use_blueprint": {
         "path": f"david00769/{BLUEPRINT.name}",
         "input": {"presence": PRESENCE, "reachable": ZONE, "notify_action": notify,
-                  "rematch_speakers": rematch},
+                  "rematch_speakers": rematch, "min_speaker_volume": min_volume},
     }}})
     await hass.async_block_till_done()
     return calls
@@ -77,18 +81,31 @@ async def _start(hass: HomeAssistant) -> None:
     """Finish starting Home Assistant: automations set up before then attach their triggers now."""
     hass.set_state(CoreState.running)
     hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
-    await _step(hass)
-
-
-async def _step(hass: HomeAssistant, minutes: float = 0) -> None:
-    """Move the clock and let the loop run, without waiting for Home Assistant to settle.
-
-    A run that is waiting out a delay counts as unsettled, so waiting for it would sit out the
-    delay in real time."""
-    if minutes:
-        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=minutes))
-    for _ in range(30):
+    for _ in range(2000):   # the start run begins, and waits out the alert delay
+        if _running(hass):
+            return
         await asyncio.sleep(0)
+    raise AssertionError("the start run did not begin")
+
+
+def _running(hass: HomeAssistant) -> bool:
+    """Whether the automation has a run in progress."""
+    return any(entity.action_script.is_running for entity in hass.data[AUTOMATIONS].entities)
+
+
+async def _step(hass: HomeAssistant, minutes: float, until=lambda: True) -> None:
+    """Move the clock past a delay a run is waiting out, and let the run finish.
+
+    Waiting for Home Assistant to settle would sit out the delay in real time, because a run in a
+    delay counts as unsettled. So the clock is moved again and again until the automation is idle
+    and `until()` is true (a run may reach its delay only after the first move). The test clock
+    is frozen, so this counts loop passes rather than real time."""
+    for _ in range(2000):
+        if not _running(hass) and until():
+            return
+        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=minutes))
+        await asyncio.sleep(0)
+    raise AssertionError("the automation did not finish")
 
 
 async def _later(hass: HomeAssistant, minutes: float) -> None:
@@ -143,7 +160,7 @@ async def test_reloads_the_integration_when_back_but_unreachable(hass: HomeAssis
     # The run reloads, then waits three minutes for Music Assistant. Waiting for Home Assistant
     # to settle would sit out that pause in real time, so step the loop instead and then move
     # the clock past the pause.
-    await _step(hass, 3)
+    await _step(hass, 3, until=lambda: calls.reload)
     assert calls.reload == [{"entity_id": [ZONE]}]
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=7))
     await hass.async_block_till_done()
@@ -200,7 +217,7 @@ async def test_alerts_when_already_offline_at_startup(hass: HomeAssistant, tmp_p
     hass.set_state(CoreState.not_running)
     calls = await _setup(hass, tmp_path, presence="not_home")
     await _start(hass)
-    await _step(hass, 11)
+    await _step(hass, 11, until=lambda: calls.notify)
     assert len(calls.notify) == 1
     assert calls.created and calls.created[0]["title"] == "Amplifier Zone offline"
 
@@ -242,3 +259,32 @@ async def test_a_speaker_without_a_name_is_left_alone(hass: HomeAssistant, tmp_p
     hass.states.async_set(PRESENCE, "home")
     await _later(hass, 3)
     assert calls.set_speakers == []
+
+
+async def _speakers_rejoin(hass: HomeAssistant, levels: dict[str, tuple[str, float]]) -> None:
+    for entity_id, (state, level) in levels.items():
+        hass.states.async_set(entity_id, state, {"volume_level": level})
+    hass.states.async_set(SPEAKERS, f"{len(levels)} speakers selected", {"zones": list(levels)})
+    hass.states.async_set(PRESENCE, "home")
+    await _later(hass, 3)
+
+
+async def test_raises_a_speaker_that_came_back_quiet(hass: HomeAssistant, tmp_path: Path) -> None:
+    calls = await _setup(hass, tmp_path, presence="not_home", min_volume=80)
+    await _speakers_rejoin(hass, {"media_player.main_floor": ("idle", 0.2),
+                                  "media_player.upper_level": ("idle", 0.9)})
+    assert len(calls.volume) == 1
+    assert calls.volume[0]["entity_id"] == ["media_player.main_floor"]
+    assert calls.volume[0]["volume_level"] == 0.8
+
+
+async def test_leaves_a_playing_speaker_alone(hass: HomeAssistant, tmp_path: Path) -> None:
+    calls = await _setup(hass, tmp_path, presence="not_home", min_volume=80)
+    await _speakers_rejoin(hass, {"media_player.main_floor": ("playing", 0.2)})
+    assert calls.volume == []
+
+
+async def test_volume_is_left_alone_by_default(hass: HomeAssistant, tmp_path: Path) -> None:
+    calls = await _setup(hass, tmp_path, presence="not_home")
+    await _speakers_rejoin(hass, {"media_player.main_floor": ("idle", 0.2)})
+    assert calls.volume == []
