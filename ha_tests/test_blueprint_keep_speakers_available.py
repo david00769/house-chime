@@ -23,12 +23,16 @@ ZONE = "media_player.amplifier_zone"
 SPEAKERS = "sensor.house_chime_selected_target_zones"
 
 
+CLOCK = {}
+
+
 @pytest.fixture(autouse=True)
 def _fixed_clock(freezer):
     """Start every test at 12:01. The blueprint also runs a recovery check every quarter hour, and
     a test whose simulated minutes crossed one on the real clock would start an extra run. From
     12:01 the tests' jumps of up to 13 minutes stay clear of it."""
     freezer.move_to("2026-01-01T12:01:00+00:00")
+    CLOCK["freezer"] = freezer
 
 
 class Calls:
@@ -97,14 +101,20 @@ async def _step(hass: HomeAssistant, minutes: float, until=lambda: True) -> None
     """Move the clock past a delay a run is waiting out, and let the run finish.
 
     Waiting for Home Assistant to settle would sit out the delay in real time, because a run in a
-    delay counts as unsettled. So the clock is moved again and again until the automation is idle
-    and `until()` is true (a run may reach its delay only after the first move). The test clock
-    is frozen, so this counts loop passes rather than real time."""
-    for _ in range(2000):
+    delay counts as unsettled. So the frozen clock is moved on by `minutes` and the time event
+    fired, a few times over, until the automation is idle and `until()` is true: a run may reach
+    its delay only after the first move. The clock must really move: on Linux the event loop's
+    timer is frozen with it, and firing at an unmoved time never passes a pending delay. A second
+    or third move can cross a quarter hour; the recovery check that starts then finds nothing to
+    do in the tests that use this (the system is away, or already reachable)."""
+    freezer = CLOCK["freezer"]
+    for _ in range(3):
         if not _running(hass) and until():
             return
-        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=minutes))
-        await asyncio.sleep(0)
+        freezer.tick(timedelta(minutes=minutes))
+        async_fire_time_changed(hass)
+        for _ in range(10):
+            await asyncio.sleep(0)
     raise AssertionError("the automation did not finish")
 
 
