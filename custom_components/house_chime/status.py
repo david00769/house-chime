@@ -111,6 +111,7 @@ def friendly_reason(reason: str | None) -> str | None:
         "doorbell_during_wait": "Doorbell rang during the wait",
         "front_door_open_during_wait": "Front door opened during the wait",
         "person_left_before_delay": "Person left before the wait finished",
+        "person_left_while_queued": "Person left while another announcement was playing",
         "approach_sensor_missing": "Person sensor is missing",
         "approach_sensor_unavailable": "Person sensor is unavailable",
         "approach_sensor_unknown": "Person sensor state is unknown",

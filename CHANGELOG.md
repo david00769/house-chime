@@ -6,12 +6,16 @@
   played twice, and could leave speakers at the announcement volume. Announcements now play
   one at a time.
 - A Music Assistant call that does not answer is recorded as failed after two minutes, and the
-  volume is put back after a failed or unanswered call too.
+  volume is put back after a failed or unanswered call too. A source switch or a sound-file
+  check that does not answer no longer holds up later announcements.
+- Reloading the integration during an announcement no longer lets a second one start over it.
+- An approach announcement that had to wait is dropped if the person has left.
 - Diagnostics now export counts and reason codes only.
 - Bedtime hours and the duplicate window now use Home Assistant's clock, not the
   process's.
 - The check that a sound file exists follows Home Assistant's media folders, so a file in a
-  folder other than `/media` or `<config>/media` is no longer reported missing.
+  folder other than `/media` or `<config>/media` is no longer reported missing. A path with
+  encoded characters such as `%20` is still decoded.
 - HACS now asks for Home Assistant 2026.2 or later, the oldest version the tests run on.
 - Internal: the code paths that could only run without Home Assistant are gone.
 

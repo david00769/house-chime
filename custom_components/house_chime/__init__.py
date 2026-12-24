@@ -78,6 +78,7 @@ from .storage import migrate_config_dict
 # Longest one announcement may take, checks and playback together. Plays are one at a time, so
 # without a limit a Music Assistant call that never returns would silence every later one.
 PLAY_TIMEOUT_S = 120
+PLAY_LOCK_KEY = f"{DOMAIN}_play_lock"
 
 SERVICE_DISCOVER = "discover"
 SERVICE_RESOLVE = "resolve"
@@ -291,12 +292,16 @@ def _register_services(hass: HomeAssistant) -> None:
                 reason="doorbell_during_wait",
                 record=True,
             )
+        person_was_there = _approach_person_is_there(hass, data, call)
         # One announcement at a time: a second event is judged after the first has been
         # recorded, and never reads a speaker's volume while an announcement is using it.
-        async with data.setdefault("play_lock", asyncio.Lock()):
-            return await resolve_and_play(data, call)
+        # The lock is kept outside the entry data so that a reload does not replace it.
+        async with hass.data.setdefault(PLAY_LOCK_KEY, asyncio.Lock()):
+            return await resolve_and_play(data, call, person_was_there)
 
-    async def resolve_and_play(data: dict[str, Any], call: ServiceCall) -> dict[str, Any]:
+    async def resolve_and_play(
+        data: dict[str, Any], call: ServiceCall, person_was_there: bool
+    ) -> dict[str, Any]:
         resolution = await _resolve_from_service_call(hass, data, call)
         data["last_resolution"] = resolution
         if not resolution.ok:
@@ -309,6 +314,14 @@ def _register_services(hass: HomeAssistant) -> None:
                 source="play",
             )
             return resolution.to_dict()
+        if (
+            not resolution.suppressed
+            and person_was_there
+            and approach_wait_cancellation_reason(data["config"].approach_delay, _state_map(hass))
+            == "person_left_before_delay"
+        ):
+            resolution.suppressed = True
+            resolution.suppression_reason = "person_left_while_queued"
         if resolution.suppressed:
             _record_and_publish_status(hass, data, resolution, outcome="suppressed")
             fire_announcement_event(
@@ -330,7 +343,11 @@ def _register_services(hass: HomeAssistant) -> None:
                 source="play",
             )
             return resolution.to_dict()
-        route_errors = await apply_playback_routes(hass, data["config"], resolution)
+        try:
+            async with asyncio.timeout(PLAY_TIMEOUT_S):
+                route_errors = await apply_playback_routes(hass, data["config"], resolution)
+        except TimeoutError:
+            route_errors = ["playback_route_failed:TimeoutError"]
         if route_errors:
             resolution.ok = False
             resolution.errors.extend(route_errors)
@@ -344,16 +361,16 @@ def _register_services(hass: HomeAssistant) -> None:
             )
             return resolution.to_dict()
         try:
-            async with asyncio.timeout(PLAY_TIMEOUT_S):
-                playback_result = await play_music_assistant_announcement(
+            playback_result = await play_music_assistant_announcement(
+                hass,
+                resolution,
+                should_cancel=lambda: _active_door_suppression(
                     hass,
-                    resolution,
-                    should_cancel=lambda: _active_door_suppression(
-                        hass,
-                        data,
-                        event_id=resolution.event_id,
-                    ),
-                )
+                    data,
+                    event_id=resolution.event_id,
+                ),
+                timeout_s=PLAY_TIMEOUT_S,
+            )
         except PlaybackMediaError as err:
             resolution.ok = False
             resolution.errors.append(str(err))
@@ -524,7 +541,13 @@ async def _resolve_from_service_call(
     )
     now = dt_util.now()
     preliminary = resolve_announcement(config, call.data[CONF_EVENT_ID], runtime, now=now)
-    available_media = await async_available_media_for_resolution(hass, preliminary)
+    try:
+        async with asyncio.timeout(PLAY_TIMEOUT_S):
+            available_media = await async_available_media_for_resolution(hass, preliminary)
+    except TimeoutError:
+        preliminary.ok = False
+        preliminary.errors.append("media_check_failed:TimeoutError")
+        return preliminary
     validated_runtime = ResolverRuntime(
         states=states,
         available_media=available_media,
@@ -533,6 +556,18 @@ async def _resolve_from_service_call(
         door_suppression_reason=data.get("door_suppression_reason"),
     )
     return resolve_announcement(config, call.data[CONF_EVENT_ID], validated_runtime, now=now)
+
+
+def _approach_person_is_there(
+    hass: HomeAssistant, data: dict[str, Any], call: ServiceCall
+) -> bool:
+    """Return whether an Approach call was made while its sensor saw someone."""
+
+    sensor = data["config"].approach_delay.sensor_entity_id
+    return (
+        call.data[CONF_EVENT_ID] == EVENT_FRONT_DOOR_APPROACH
+        and _state_map(hass).get(sensor) == "on"
+    )
 
 
 def _record_and_publish_status(

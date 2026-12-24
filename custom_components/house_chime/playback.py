@@ -52,6 +52,7 @@ async def play_music_assistant_announcement(
     resolution: AnnouncementResolution,
     *,
     should_cancel: Callable[[], tuple[str | None, str | None]] | None = None,
+    timeout_s: float | None = None,
 ) -> PlaybackResult:
     """Play a resolved announcement through Music Assistant.
 
@@ -73,43 +74,45 @@ async def play_music_assistant_announcement(
 
     snapshots = [_snapshot_player(hass, entity_id) for entity_id in resolution.target_player_entity_ids]
 
-    service_data = {
-        "url": await _playback_url(hass, resolution.media_path),
-    }
-    if resolution.trigger_sound_path:
-        service_data["use_pre_announce"] = True
-        service_data["pre_announce_url"] = await _playback_url(
-            hass,
-            resolution.trigger_sound_path,
-        )
-
-    await _assert_playback_url_reachable(hass, service_data["url"], "media")
-    if pre_announce_url := service_data.get("pre_announce_url"):
-        await _assert_playback_url_reachable(hass, pre_announce_url, "pre_announce")
-
     warnings: list[str] = []
     dispatched_group_count = 0
     dispatch_attempted = False
     cancelled_reason = None
     suppression_until = None
     try:
-        for volume_level, entity_ids in _target_volume_groups(resolution):
-            if should_cancel is not None:
-                cancelled_reason, suppression_until = should_cancel()
-                if cancelled_reason:
-                    break
-            dispatch_attempted = True
-            await hass.services.async_call(
-                "music_assistant",
-                "play_announcement",
-                {
-                    **service_data,
-                    "announce_volume": int(round(volume_level * 100)),
-                },
-                blocking=True,
-                target={"entity_id": entity_ids},
-            )
-            dispatched_group_count += 1
+        # The time limit ends before the restore below, so it cannot cut the restore off.
+        async with asyncio.timeout(timeout_s):
+            service_data = {
+                "url": await _playback_url(hass, resolution.media_path),
+            }
+            if resolution.trigger_sound_path:
+                service_data["use_pre_announce"] = True
+                service_data["pre_announce_url"] = await _playback_url(
+                    hass,
+                    resolution.trigger_sound_path,
+                )
+
+            await _assert_playback_url_reachable(hass, service_data["url"], "media")
+            if pre_announce_url := service_data.get("pre_announce_url"):
+                await _assert_playback_url_reachable(hass, pre_announce_url, "pre_announce")
+
+            for volume_level, entity_ids in _target_volume_groups(resolution):
+                if should_cancel is not None:
+                    cancelled_reason, suppression_until = should_cancel()
+                    if cancelled_reason:
+                        break
+                dispatch_attempted = True
+                await hass.services.async_call(
+                    "music_assistant",
+                    "play_announcement",
+                    {
+                        **service_data,
+                        "announce_volume": int(round(volume_level * 100)),
+                    },
+                    blocking=True,
+                    target={"entity_id": entity_ids},
+                )
+                dispatched_group_count += 1
     except Exception:
         _LOGGER.exception("Music Assistant announcement playback failed")
         raise
