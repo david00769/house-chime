@@ -38,8 +38,8 @@ announcements on may work, but have not been tested (see
 
 ## Requirements
 
-- Home Assistant, with [HACS](https://hacs.xyz) to install House Chime. It is in
-  daily use on Home Assistant 2026.11.
+- Home Assistant, with [HACS](https://hacs.xyz) to install House Chime. It needs
+  2026.2 or later and is in daily use on 2026.11.
 - [Music Assistant](https://www.music-assistant.io) and its Home Assistant
   integration, with the speakers you want to use.
 - Audio files for the announcements, in Home Assistant's media library.

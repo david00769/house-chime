@@ -1,6 +1,7 @@
 {
   "domain": "house_chime",
   "name": "House Chime",
+  "after_dependencies": ["music_assistant"],
   "codeowners": ["@david00769"],
   "config_flow": true,
   "dependencies": ["media_source"],

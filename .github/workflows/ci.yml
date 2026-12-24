@@ -59,4 +59,3 @@ jobs:
         # unit tests that other suites already covered. Raise it as coverage grows; never lower it.
         run: |
           uv run pytest tests --cov=custom_components.house_chime --cov-report=term-missing --cov-fail-under=69
-          uv run python -m unittest discover -s tests
