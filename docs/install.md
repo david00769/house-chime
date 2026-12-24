@@ -114,6 +114,11 @@ settings to the request, including an upper limit; in testing, announcements
 asked for at 80% played at 75%, whatever the speaker's own volume. Those settings
 are in Music Assistant, under each player.
 
+Announcements play one at a time: an event that arrives while one is playing waits for it, and
+a repeat of the same event is then dropped as a duplicate. If Music Assistant does not answer
+within two minutes the announcement is recorded as failed and the volumes are put back; events
+that were waiting behind it then play late.
+
 ### Playback routes
 
 Some whole-house amplifiers take audio on a few inputs and let each room choose

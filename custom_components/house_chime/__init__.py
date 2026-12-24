@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timedelta, timezone
 from typing import Any, TYPE_CHECKING
 
@@ -88,6 +89,10 @@ from .routes import (
 )
 from .status import initial_status, record_resolution, refresh_presence_status
 from .storage import migrate_config_dict
+
+# Longest one announcement may take, checks and playback together. Plays are one at a time, so
+# without a limit a Music Assistant call that never returns would silence every later one.
+PLAY_TIMEOUT_S = 120
 
 SERVICE_DISCOVER = "discover"
 SERVICE_RESOLVE = "resolve"
@@ -328,6 +333,12 @@ def _register_services(hass: HomeAssistant) -> None:
                 reason="doorbell_during_wait",
                 record=True,
             )
+        # One announcement at a time: a second event is judged after the first has been
+        # recorded, and never reads a speaker's volume while an announcement is using it.
+        async with data.setdefault("play_lock", asyncio.Lock()):
+            return await resolve_and_play(data, call)
+
+    async def resolve_and_play(data: dict[str, Any], call: ServiceCall) -> dict[str, Any]:
         resolution = await _resolve_from_service_call(hass, data, call)
         data["last_resolution"] = resolution
         if not resolution.ok:
@@ -375,15 +386,16 @@ def _register_services(hass: HomeAssistant) -> None:
             )
             return resolution.to_dict()
         try:
-            playback_result = await play_music_assistant_announcement(
-                hass,
-                resolution,
-                should_cancel=lambda: _active_door_suppression(
+            async with asyncio.timeout(PLAY_TIMEOUT_S):
+                playback_result = await play_music_assistant_announcement(
                     hass,
-                    data,
-                    event_id=resolution.event_id,
-                ),
-            )
+                    resolution,
+                    should_cancel=lambda: _active_door_suppression(
+                        hass,
+                        data,
+                        event_id=resolution.event_id,
+                    ),
+                )
         except PlaybackMediaError as err:
             resolution.ok = False
             resolution.errors.append(str(err))

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass
 from datetime import timedelta
 import logging
@@ -18,6 +19,8 @@ from .media import LOCAL_MEDIA_PREFIX
 from .models import AnnouncementResolution
 
 _LOGGER = logging.getLogger(__name__)
+
+RESTORE_TIMEOUT_S = 10  # per restore call, so an unreachable speaker cannot hold up later plays
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,6 +89,7 @@ async def play_music_assistant_announcement(
 
     warnings: list[str] = []
     dispatched_group_count = 0
+    dispatch_attempted = False
     cancelled_reason = None
     suppression_until = None
     try:
@@ -94,6 +98,7 @@ async def play_music_assistant_announcement(
                 cancelled_reason, suppression_until = should_cancel()
                 if cancelled_reason:
                     break
+            dispatch_attempted = True
             await hass.services.async_call(
                 "music_assistant",
                 "play_announcement",
@@ -109,7 +114,9 @@ async def play_music_assistant_announcement(
         _LOGGER.exception("Music Assistant announcement playback failed")
         raise
     finally:
-        if dispatched_group_count:
+        # Also after a failed or timed-out call: the speaker may already be at the
+        # announcement volume.
+        if dispatch_attempted:
             warnings.extend(await _restore_player_snapshots(hass, snapshots))
     return PlaybackResult(
         warnings=tuple(warnings),
@@ -272,12 +279,13 @@ async def _restore_player_snapshots(hass: Any, snapshots: list[PlayerSnapshot]) 
     for snapshot in snapshots:
         if snapshot.volume_level is not None:
             try:
-                await hass.services.async_call(
-                    "media_player",
-                    "volume_set",
-                    {"entity_id": snapshot.entity_id, "volume_level": snapshot.volume_level},
-                    blocking=False,
-                )
+                async with asyncio.timeout(RESTORE_TIMEOUT_S):
+                    await hass.services.async_call(
+                        "media_player",
+                        "volume_set",
+                        {"entity_id": snapshot.entity_id, "volume_level": snapshot.volume_level},
+                        blocking=True,
+                    )
             except Exception:
                 _LOGGER.exception("Failed to restore volume for %s", snapshot.entity_id)
                 warnings.append(f"volume_restore_failed:{snapshot.entity_id}")
@@ -286,12 +294,13 @@ async def _restore_player_snapshots(hass: Any, snapshots: list[PlayerSnapshot]) 
         current_source = (current.attributes or {}).get("source") if current is not None else None
         if snapshot.source and current_source and snapshot.source != current_source:
             try:
-                await hass.services.async_call(
-                    "media_player",
-                    "select_source",
-                    {"entity_id": snapshot.entity_id, "source": snapshot.source},
-                    blocking=False,
-                )
+                async with asyncio.timeout(RESTORE_TIMEOUT_S):
+                    await hass.services.async_call(
+                        "media_player",
+                        "select_source",
+                        {"entity_id": snapshot.entity_id, "source": snapshot.source},
+                        blocking=True,
+                    )
             except Exception:
                 _LOGGER.debug("Source restore is not supported for %s", snapshot.entity_id)
                 warnings.append(f"source_restore_unsupported:{snapshot.entity_id}")

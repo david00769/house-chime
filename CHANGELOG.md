@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.3 (unreleased)
+
+- **Two events close together no longer both play.** A doorbell that fired twice for one press
+  played twice, and could leave speakers at the announcement volume. Announcements now play
+  one at a time.
+- A Music Assistant call that does not answer is recorded as failed after two minutes, and the
+  volume is put back after a failed or unanswered call too.
+
 ## 0.6.2
 
 The integration's code is unchanged from 0.6.1.
