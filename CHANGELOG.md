@@ -7,6 +7,7 @@
   one at a time.
 - A Music Assistant call that does not answer is recorded as failed after two minutes, and the
   volume is put back after a failed or unanswered call too.
+- Diagnostics now export counts and reason codes only.
 
 ## 0.6.2
 
