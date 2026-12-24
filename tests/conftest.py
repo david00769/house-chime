@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 import types
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -220,6 +221,15 @@ def _install_homeassistant_stubs() -> None:
     homeassistant.components = components
     homeassistant.const = const
     homeassistant.helpers = helpers
+
+    util = types.ModuleType("homeassistant.util")
+    dt_util = types.ModuleType("homeassistant.util.dt")
+    dt_util.utcnow = lambda: datetime.now(timezone.utc)
+    dt_util.now = lambda: datetime.now().astimezone()
+    util.dt = dt_util
+    homeassistant.util = util
+    sys.modules["homeassistant.util"] = util
+    sys.modules["homeassistant.util.dt"] = dt_util
 
     sys.modules["homeassistant"] = homeassistant
     sys.modules["homeassistant.config_entries"] = config_entries

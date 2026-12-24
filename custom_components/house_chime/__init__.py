@@ -6,6 +6,8 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 from typing import Any, TYPE_CHECKING
 
+from homeassistant.util import dt as dt_util
+
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant, ServiceCall
@@ -437,7 +439,7 @@ def _register_services(hass: HomeAssistant) -> None:
             resolution.warnings.append(
                 f"door_guard_partial_dispatch:{playback_result.dispatched_group_count}"
             )
-        data["last_triggered_by_event"][resolution.event_id] = datetime.now().isoformat()
+        data["last_triggered_by_event"][resolution.event_id] = dt_util.utcnow().isoformat()
         _record_and_publish_status(hass, data, resolution, outcome="played")
         fire_announcement_event(
             hass,
@@ -566,7 +568,8 @@ async def _resolve_from_service_call(
         door_suppression_until=data.get("door_suppression_until"),
         door_suppression_reason=data.get("door_suppression_reason"),
     )
-    preliminary = resolve_announcement(config, call.data[CONF_EVENT_ID], runtime)
+    now = dt_util.now()
+    preliminary = resolve_announcement(config, call.data[CONF_EVENT_ID], runtime, now=now)
     available_media = await async_available_media_for_resolution(hass, preliminary)
     validated_runtime = ResolverRuntime(
         states=states,
@@ -575,7 +578,7 @@ async def _resolve_from_service_call(
         door_suppression_until=data.get("door_suppression_until"),
         door_suppression_reason=data.get("door_suppression_reason"),
     )
-    return resolve_announcement(config, call.data[CONF_EVENT_ID], validated_runtime)
+    return resolve_announcement(config, call.data[CONF_EVENT_ID], validated_runtime, now=now)
 
 
 def _record_and_publish_status(

@@ -8,6 +8,8 @@
 - A Music Assistant call that does not answer is recorded as failed after two minutes, and the
   volume is put back after a failed or unanswered call too.
 - Diagnostics now export counts and reason codes only.
+- Bedtime hours and the duplicate window now use Home Assistant's clock, not the
+  process's.
 
 ## 0.6.2
 

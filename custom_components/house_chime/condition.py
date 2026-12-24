@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from homeassistant.util import dt as dt_util
+
 try:
     from homeassistant.const import CONF_OPTIONS, CONF_STATE
     from homeassistant.core import HomeAssistant
@@ -158,6 +160,7 @@ class EventCanResolveCondition(HouseChimeCondition):
                 available_media=None,
                 last_triggered_by_event=data.get("last_triggered_by_event", {}),
             ),
+            now=dt_util.now(),
         )
         return resolution.ok
 

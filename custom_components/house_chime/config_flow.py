@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from homeassistant.util import dt as dt_util
+
 import voluptuous as vol
 
 from homeassistant import config_entries
@@ -846,6 +848,7 @@ class HouseChimeOptionsFlow(config_entries.OptionsFlow):
                     available_media=None,
                     door_suppression_until=self._door_suppression_until(),
                 ),
+                now=dt_util.now(),
             )
             status = (
                 "suppressed"

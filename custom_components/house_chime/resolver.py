@@ -60,11 +60,13 @@ def resolve_announcement(
     event_id: str,
     runtime: ResolverRuntime,
     *,
-    now: datetime | None = None,
+    now: datetime,
 ) -> AnnouncementResolution:
-    """Resolve one announcement event into a playback plan."""
+    """Resolve one announcement event into a playback plan.
 
-    now = now or datetime.now()
+    `now` is Home Assistant's local time: bedtime hours are read from it.
+    """
+
     events = {event.id: event for event in config.events}
     event = events.get(event_id)
     if event is None:

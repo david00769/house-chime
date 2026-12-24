@@ -63,6 +63,7 @@ async def test_two_presses_play_one_signed_announcement(hass, tmp_path: Path, ai
 
     assert [result["errors"] for result in results if not result["suppressed"]] == [[]]
     assert len(played) == 1
+    assert entry.runtime_data["last_triggered_by_event"][DOORBELL].endswith("+00:00")
     assert played[0]["url"].startswith("http://ha.local:8123/media/local/bell.mp3?authSig=")
     assert await hass.config_entries.async_unload(entry.entry_id)
 

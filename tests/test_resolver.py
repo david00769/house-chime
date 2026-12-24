@@ -16,6 +16,9 @@ from custom_components.house_chime.models import (
 from custom_components.house_chime.resolver import resolve_announcement
 
 
+NOON = datetime.fromisoformat("2026-05-15T14:00:00")
+
+
 def sample_config() -> AnnouncementConfig:
     return AnnouncementConfig(
         people=[
