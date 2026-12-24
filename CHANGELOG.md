@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.3 (unreleased)
+## 0.6.3
 
 - **Two events close together no longer both play.** A doorbell that fired twice for one press
   played twice, and could leave speakers at the announcement volume. Announcements now play
