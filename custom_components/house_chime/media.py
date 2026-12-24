@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import unquote
 
 from .models import AnnouncementResolution
 
@@ -41,6 +42,11 @@ async def async_media_exists(hass: Any, media_path: str) -> bool:
     """
 
     from homeassistant.components import media_source
+
+    if media_path.startswith(LOCAL_MEDIA_PREFIX):
+        # Decoded before Home Assistant looks at it, so its check that a path stays inside
+        # the media folder sees the real name.
+        media_path = unquote(media_path)
 
     try:
         media = await media_source.async_resolve_media(hass, media_path, None)
