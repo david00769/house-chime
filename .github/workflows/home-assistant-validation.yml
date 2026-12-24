@@ -36,9 +36,16 @@ jobs:
         with:
           python-version: "3.13"
       - uses: astral-sh/setup-uv@v8.1.0
+      # Every package pinned in requirements-ha-tests.txt: unpinned, uv can pair a Home Assistant
+      # with a test plugin built for another one.
+      - name: Versions under test
+        run: >-
+          uv run --isolated --no-project --python 3.13 --with-requirements requirements-ha-tests.txt
+          python -c "import sys, homeassistant.const as c, importlib.metadata as m;
+          print('Python', sys.version.split()[0], 'Home Assistant', c.__version__,
+          'test plugin', m.version('pytest-homeassistant-custom-component'))"
       - name: Run against Home Assistant's real event loop
         run: >-
-          uv run --no-project --with homeassistant
-          --with pytest-homeassistant-custom-component --with pytest-timeout pytest
-          -p pytest_homeassistant_custom_component -p no:cacheprovider
+          uv run --isolated --no-project --python 3.13 --with-requirements requirements-ha-tests.txt
+          pytest -p pytest_homeassistant_custom_component -p no:cacheprovider
           --asyncio-mode=auto --timeout=120 ha_tests -q

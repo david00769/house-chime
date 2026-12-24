@@ -15,7 +15,7 @@ uv run ruff check custom_components tests scripts ha_tests
 uv run python scripts/check_hacs_structure.py
 uv run python -m compileall -q custom_components/house_chime tests ha_tests scripts/check_hacs_structure.py
 uv run pytest -p no:cacheprovider tests --cov=custom_components.house_chime --cov-fail-under=69
-uv run --isolated --no-project --python 3.13 --with homeassistant --with pytest-homeassistant-custom-component --with pytest-timeout pytest -p pytest_homeassistant_custom_component -p no:cacheprovider --asyncio-mode=auto --timeout=120 ha_tests -q
+uv run --isolated --no-project --python 3.13 --with-requirements requirements-ha-tests.txt pytest -p pytest_homeassistant_custom_component -p no:cacheprovider --asyncio-mode=auto --timeout=120 ha_tests -q
 uv run python -m unittest discover -s tests
 git diff --check
 ```
@@ -29,7 +29,7 @@ private deployment notes.
 Stage only the reviewed release files, then make one descriptive commit:
 
 ```bash
-git add README.md CHANGELOG.md docs custom_components tests ha_tests blueprints pyproject.toml uv.lock
+git add README.md CHANGELOG.md docs custom_components tests ha_tests blueprints pyproject.toml uv.lock requirements-ha-tests.txt
 git commit -m "Release X.Y.Z: what changed, in one line"
 ```
 
