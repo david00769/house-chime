@@ -10,6 +10,8 @@
 - Diagnostics now export counts and reason codes only.
 - Bedtime hours and the duplicate window now use Home Assistant's clock, not the
   process's.
+- The check that a sound file exists follows Home Assistant's media folders, so a file in a
+  folder other than `/media` or `<config>/media` is no longer reported missing.
 
 ## 0.6.2
 

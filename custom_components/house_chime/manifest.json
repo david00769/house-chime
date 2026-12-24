@@ -3,7 +3,7 @@
   "name": "House Chime",
   "codeowners": ["@david00769"],
   "config_flow": true,
-  "dependencies": [],
+  "dependencies": ["media_source"],
   "documentation": "https://github.com/david00769/house-chime",
   "integration_type": "service",
   "iot_class": "local_push",

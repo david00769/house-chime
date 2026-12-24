@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
-from urllib.parse import unquote
 
 from .models import AnnouncementResolution
 
@@ -36,26 +34,18 @@ async def async_available_media_for_resolution(
 
 
 async def async_media_exists(hass: Any, media_path: str) -> bool:
-    """Check whether a configured HA media path exists."""
+    """Check whether a configured HA media path exists.
 
-    if media_path.startswith(LOCAL_MEDIA_PREFIX):
-        relative_path = unquote(media_path.removeprefix(LOCAL_MEDIA_PREFIX))
-        return any(path.exists() for path in _local_media_candidates(hass, relative_path))
+    Home Assistant says where the media folders are. Resolving a path does not look for the
+    file, so a file on this machine is looked for too, off the event loop.
+    """
+
+    from homeassistant.components import media_source
 
     try:
-        from homeassistant.components import media_source
-
-        await media_source.async_resolve_media(hass, media_path, None)
+        media = await media_source.async_resolve_media(hass, media_path, None)
     except Exception:
         return False
-    return True
-
-
-def _local_media_candidates(hass: Any, relative_path: str) -> list[Path]:
-    relative = Path(relative_path)
-    candidates = [Path("/media") / relative]
-    config = getattr(hass, "config", None)
-    if config is not None and hasattr(config, "path"):
-        candidates.append(Path(config.path("media")) / relative)
-        candidates.append(Path(config.path()) / "media" / relative)
-    return candidates
+    if media.path is None:
+        return True
+    return await hass.async_add_executor_job(media.path.is_file)
