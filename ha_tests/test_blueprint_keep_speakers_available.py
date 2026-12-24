@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 import shutil
 from datetime import timedelta
 from pathlib import Path
@@ -113,6 +114,11 @@ async def _step(hass: HomeAssistant, minutes: float, until=lambda: True, fire_al
             return
         freezer.tick(timedelta(minutes=minutes))
         async_fire_time_changed(hass, fire_all=fire_all)
+        for _ in range(50):
+            await asyncio.sleep(0)
+        # A step may still be waiting for a worker thread. Wait in a thread too: the event
+        # loop's own timer is frozen on Linux.
+        await hass.async_add_executor_job(time.sleep, 0.02)
         for _ in range(50):
             await asyncio.sleep(0)
     raise AssertionError("the automation did not finish")
