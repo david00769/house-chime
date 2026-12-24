@@ -683,15 +683,20 @@ class HouseChimeOptionsFlow(config_entries.OptionsFlow):
             ),
         }
         people_options = _person_options(config)
+        offered = {option["value"] for option in people_options}
+        # Someone removed from the household stays listed until unticked, so saving another
+        # field does not lift the condition.
+        people_options += [
+            selector.SelectOptionDict(value=item, label=f"{item} (no longer in the household)")
+            for item in event.only_when_home
+            if item not in offered
+        ]
         if people_options:
             # Suggested, not default, so the choice can be cleared again.
-            offered = {option["value"] for option in people_options}
             fields[
                 vol.Optional(
                     "only_when_home",
-                    description={
-                        "suggested_value": [item for item in event.only_when_home if item in offered]
-                    },
+                    description={"suggested_value": list(event.only_when_home)},
                 )
             ] = selector.SelectSelector(
                 selector.SelectSelectorConfig(options=people_options, multiple=True)

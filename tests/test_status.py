@@ -83,17 +83,17 @@ class StatusTest(unittest.TestCase):
     def test_record_resolution_updates_lovelace_status_fields(self) -> None:
         status = initial_status(
             AnnouncementConfig(
-                default_context_id="david",
+                default_context_id="alex",
                 zones=[],
             )
         )
         resolution = AnnouncementResolution(
             event_id="front_door_approach",
             ok=True,
-            active_context_id="david",
-            present_person_ids=["david", "claudette"],
-            playback_enabled_person_ids=["david"],
-            playback_disabled_person_ids=["claudette"],
+            active_context_id="alex",
+            present_person_ids=["alex", "sam"],
+            playback_enabled_person_ids=["alex"],
+            playback_disabled_person_ids=["sam"],
             media_path="media-source://media_source/local/announcements/front-door.mp3",
             target_player_entity_ids=["media_player.great_room"],
             quiet_active=True,
@@ -103,39 +103,39 @@ class StatusTest(unittest.TestCase):
 
         self.assertEqual(status["last_resolved_event"], "front_door_approach")
         self.assertEqual(status["last_played_event"], "front_door_approach")
-        self.assertEqual(status["active_household_context"], "david")
+        self.assertEqual(status["active_household_context"], "alex")
         self.assertEqual(status["last_media_path"], "media-source://media_source/local/announcements/front-door.mp3")
         self.assertTrue(status["quiet_mode_active"])
         self.assertTrue(status["last_resolution_valid"])
-        self.assertEqual(status["present_household_people"], ["david", "claudette"])
-        self.assertEqual(status["playback_enabled_people"], ["david"])
-        self.assertEqual(status["playback_disabled_people"], ["claudette"])
+        self.assertEqual(status["present_household_people"], ["alex", "sam"])
+        self.assertEqual(status["playback_enabled_people"], ["alex"])
+        self.assertEqual(status["playback_disabled_people"], ["sam"])
 
     def test_presence_status_uses_live_person_and_tracker_states(self) -> None:
         config = AnnouncementConfig(
             people=[
-                PersonConfig(id="david", name="David", entity_id="person.david"),
+                PersonConfig(id="alex", name="Alex", entity_id="person.alex"),
                 PersonConfig(
-                    id="claudette",
-                    name="Claudette",
-                    entity_id="person.claudette",
-                    fallback_tracker_entity_ids=["device_tracker.claudette_phone"],
+                    id="sam",
+                    name="Sam",
+                    entity_id="person.sam",
+                    fallback_tracker_entity_ids=["device_tracker.sam_phone"],
                 ),
             ],
-            person_priority=["david", "claudette"],
+            person_priority=["alex", "sam"],
         )
         status = initial_status(
             config,
             {
-                "person.david": "home",
-                "person.claudette": "unknown",
-                "device_tracker.claudette_phone": "home",
+                "person.alex": "home",
+                "person.sam": "unknown",
+                "device_tracker.sam_phone": "home",
             },
         )
 
-        self.assertEqual(status["present_household_people"], ["david", "claudette"])
-        self.assertEqual(status["playback_enabled_people"], ["david", "claudette"])
-        self.assertEqual(status["active_household_context"], "david")
+        self.assertEqual(status["present_household_people"], ["alex", "sam"])
+        self.assertEqual(status["playback_enabled_people"], ["alex", "sam"])
+        self.assertEqual(status["active_household_context"], "alex")
 
         config.people[0].playback_enabled_when_home = False
         config.people[1].playback_enabled_when_home = False
@@ -143,21 +143,21 @@ class StatusTest(unittest.TestCase):
             status,
             config,
             {
-                "person.david": "home",
-                "device_tracker.claudette_phone": "home",
+                "person.alex": "home",
+                "device_tracker.sam_phone": "home",
             },
         )
 
         self.assertEqual(status["playback_enabled_people"], [])
-        self.assertEqual(status["playback_disabled_people"], ["david", "claudette"])
+        self.assertEqual(status["playback_disabled_people"], ["alex", "sam"])
         self.assertIsNone(status["active_household_context"])
 
     def test_scheduled_presence_refresh_uses_the_changed_entity_id(self) -> None:
         class FakeStates:
             def async_all(self):
                 return [
-                    SimpleNamespace(entity_id="person.claudette", state="unknown"),
-                    SimpleNamespace(entity_id="device_tracker.claudette_phone", state="home"),
+                    SimpleNamespace(entity_id="person.sam", state="unknown"),
+                    SimpleNamespace(entity_id="device_tracker.sam_phone", state="home"),
                 ]
 
         class FakeBus:
@@ -167,10 +167,10 @@ class StatusTest(unittest.TestCase):
         config = AnnouncementConfig(
             people=[
                 PersonConfig(
-                    id="claudette",
-                    name="Claudette",
-                    entity_id="person.claudette",
-                    fallback_tracker_entity_ids=["device_tracker.claudette_phone"],
+                    id="sam",
+                    name="Sam",
+                    entity_id="person.sam",
+                    fallback_tracker_entity_ids=["device_tracker.sam_phone"],
                 )
             ]
         )
@@ -184,10 +184,10 @@ class StatusTest(unittest.TestCase):
         _refresh_presence_for_entity(
             hass,
             "entry",
-            "device_tracker.claudette_phone",
+            "device_tracker.sam_phone",
         )
 
-        self.assertEqual(status["present_household_people"], ["claudette"])
+        self.assertEqual(status["present_household_people"], ["sam"])
 
     def test_intentional_person_preference_suppression_is_not_a_failure(self) -> None:
         status = initial_status(AnnouncementConfig())
@@ -208,7 +208,7 @@ class StatusTest(unittest.TestCase):
 
     def test_record_resolution_keeps_configured_selected_zones_stable(self) -> None:
         config = AnnouncementConfig(
-            default_context_id="david",
+            default_context_id="alex",
             zones=[ZoneConfig(entity_id="media_player.living_room_3", selected=True)],
         )
         status = initial_status(config)
@@ -222,12 +222,12 @@ class StatusTest(unittest.TestCase):
         record_resolution(status, resolution, outcome="failed")
 
         self.assertEqual(status["selected_target_zones"], ["media_player.living_room_3"])
-        self.assertEqual(status["active_household_context"], "david")
+        self.assertEqual(status["active_household_context"], "alex")
 
     def test_duplicate_suppression_preserves_last_operator_context(self) -> None:
         status = initial_status(
             AnnouncementConfig(
-                default_context_id="david",
+                default_context_id="alex",
                 zones=[
                     ZoneConfig(entity_id="media_player.living_room_3", selected=True),
                     ZoneConfig(entity_id="media_player.whole_house", selected=True),
@@ -239,7 +239,7 @@ class StatusTest(unittest.TestCase):
             AnnouncementResolution(
                 event_id="front_door_doorbell",
                 ok=True,
-                active_context_id="david",
+                active_context_id="alex",
                 media_path="media-source://media_source/local/announcements/doorbell.mp3",
                 quiet_active=True,
             ),
@@ -261,7 +261,7 @@ class StatusTest(unittest.TestCase):
             status["selected_target_zones"],
             ["media_player.living_room_3", "media_player.whole_house"],
         )
-        self.assertEqual(status["active_household_context"], "david")
+        self.assertEqual(status["active_household_context"], "alex")
         self.assertEqual(
             status["last_media_path"],
             "media-source://media_source/local/announcements/doorbell.mp3",

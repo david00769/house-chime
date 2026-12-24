@@ -59,31 +59,31 @@ def test_options_flow_people_step_uses_discovered_people_fixture() -> None:
     flow = make_options_flow(entry)
     flow.hass = make_fake_hass(
         [
-            FakeState("person.david", "home", "David"),
+            FakeState("person.alex", "home", "Alex"),
             FakeState("person.scarlett", "not_home", "Scarlett"),
-            FakeState("device_tracker.david_phone", "home", "David Phone"),
+            FakeState("device_tracker.alex_phone", "home", "Alex Phone"),
         ]
     )
 
     result = asyncio.run(
         flow.async_step_people(
         {
-            "selected_people": ["person.david", "person.scarlett"],
+            "selected_people": ["person.alex", "person.scarlett"],
         }
         )
     )
 
     active_config = result["data"][CONF_ACTIVE_CONFIG]
     assert result["type"] == "create_entry"
-    assert [person["id"] for person in active_config["people"]] == ["david", "scarlett"]
-    assert active_config["person_priority"] == ["david", "scarlett"]
+    assert [person["id"] for person in active_config["people"]] == ["alex", "scarlett"]
+    assert active_config["person_priority"] == ["alex", "scarlett"]
     assert active_config["people"][0]["fallback_tracker_entity_ids"] == []
 
 
 def test_options_flow_priority_step_preserves_rank_fields() -> None:
     config = AnnouncementConfig(
         people=[
-            PersonConfig(id="david", name="David", entity_id="person.david"),
+            PersonConfig(id="alex", name="Alex", entity_id="person.alex"),
             PersonConfig(id="scarlett", name="Scarlett", entity_id="person.scarlett"),
         ]
     )
@@ -94,15 +94,15 @@ def test_options_flow_priority_step_preserves_rank_fields() -> None:
     result = asyncio.run(
         flow.async_step_priority(
             {
-                "priority_people": ["scarlett", "david"],
-                "default_context_id": "david",
+                "priority_people": ["scarlett", "alex"],
+                "default_context_id": "alex",
             }
         )
     )
 
     active_config = result["data"][CONF_ACTIVE_CONFIG]
-    assert active_config["person_priority"] == ["scarlett", "david"]
-    assert active_config["default_context_id"] == "david"
+    assert active_config["person_priority"] == ["scarlett", "alex"]
+    assert active_config["default_context_id"] == "alex"
 
 
 def test_options_flow_init_uses_guided_setup_menu() -> None:
@@ -228,7 +228,7 @@ def test_options_flow_media_step_persists_media_selector_paths() -> None:
 def test_options_flow_event_step_preserves_personalisation() -> None:
     config = AnnouncementConfig(
         people=[
-            PersonConfig(id="david", name="David", entity_id="person.david"),
+            PersonConfig(id="alex", name="Alex", entity_id="person.alex"),
             PersonConfig(id="scarlett", name="Scarlett", entity_id="person.scarlett"),
         ]
     )
@@ -593,14 +593,14 @@ def test_options_flow_zones_filters_to_compatible_targets_and_keeps_bedtime_cont
 
 def test_event_form_persists_duplicate_window_without_changing_quiet_rules() -> None:
     config = AnnouncementConfig(
-        people=[PersonConfig(id="david", name="David", entity_id="person.david")],
+        people=[PersonConfig(id="alex", name="Alex", entity_id="person.alex")],
         zones=[ZoneConfig(entity_id="media_player.great_room", name="Great Room", selected=True)],
     )
     entry = SimpleNamespace(data={CONF_ACTIVE_CONFIG: config.to_dict()}, options={})
     flow = make_options_flow(entry)
     flow.hass = make_fake_hass(
         [
-            FakeState("device_tracker.david_phone", "home", "David Phone"),
+            FakeState("device_tracker.alex_phone", "home", "Alex Phone"),
             FakeState(
                 "media_player.great_room",
                 "idle",
@@ -713,8 +713,8 @@ def test_disabling_approach_clears_its_person_sensor() -> None:
 
 def test_options_flow_review_reports_non_audible_setup_status() -> None:
     config = AnnouncementConfig(
-        people=[PersonConfig(id="david", name="David", entity_id="person.david")],
-        person_priority=["david"],
+        people=[PersonConfig(id="alex", name="Alex", entity_id="person.alex")],
+        person_priority=["alex"],
         approach_delay=ApproachDelayConfig(
             "binary_sensor.front_door_person",
             30,
@@ -729,7 +729,7 @@ def test_options_flow_review_reports_non_audible_setup_status() -> None:
     flow = make_options_flow(entry)
     flow.hass = make_fake_hass(
         [
-            FakeState("person.david", "home", "David"),
+            FakeState("person.alex", "home", "Alex"),
             FakeState(
                 "binary_sensor.front_door_person",
                 "on",
@@ -920,6 +920,13 @@ def test_event_form_chooses_who_must_be_home_and_can_clear_it() -> None:
     summary = asyncio.run(flow.async_step_review())["description_placeholders"]["summary"]
     assert "only when home: Alex" in summary
     assert "only when home: someone no longer in the household" in summary
+
+    # The form still offers and pre-fills the removed person, so another edit keeps the condition.
+    form = asyncio.run(flow.async_step_event_front_door_doorbell())
+    key = next(item for item in form["data_schema"].schema if str(item) == "only_when_home")
+    assert key.description["suggested_value"] == ["moved_out"]
+    offered = form["data_schema"].schema[key].config.options
+    assert "moved_out" in [option["value"] for option in offered]
 
     form = asyncio.run(flow.async_step_event_front_door_package())
     cleared = asyncio.run(flow.async_step_event_front_door_package(form["data_schema"]({})))

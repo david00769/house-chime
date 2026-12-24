@@ -8,6 +8,8 @@ Includes everything in 0.6.3. (0.7.0 was never released; its changes are here.)
   choice, **Only when one of these people is home**. Leave it empty to play as before. With
   someone chosen, the announcement stays quiet when none of them is home, also when nobody
   is, and records the reason `required_person_not_home`.
+- **Going back to 0.6.3 or earlier needs a Home Assistant backup.** Those versions cannot
+  read the settings this version saves (configuration version 6).
 - **Event sources.** Package and Doorbell each take a source in
   **Announcements**: an event entity (optionally limited to event types such as
   `ring`), a button or helper button, or a binary sensor or toggle helper. House

@@ -23,20 +23,20 @@ def sample_config() -> AnnouncementConfig:
     return AnnouncementConfig(
         people=[
             PersonConfig(
-                id="david",
-                name="David",
-                entity_id="person.david",
+                id="alex",
+                name="Alex",
+                entity_id="person.alex",
                 default_voice_id="samantha",
             ),
             PersonConfig(
-                id="claudette",
-                name="Claudette",
-                entity_id="person.claudette",
+                id="sam",
+                name="Sam",
+                entity_id="person.sam",
                 default_voice_id="pierce",
             ),
         ],
-        person_priority=["david", "claudette"],
-        default_context_id="claudette",
+        person_priority=["alex", "sam"],
+        default_context_id="sam",
         zones=[
             ZoneConfig(entity_id="media_player.great_room", selected=True),
             ZoneConfig(entity_id="media_player.bedroom", selected=True, quiet_excluded=True),
@@ -137,7 +137,7 @@ class ResolverTest(unittest.TestCase):
         runtime = ResolverRuntime(
             states={
                 "binary_sensor.front_door": "off",
-                "person.david": "home",
+                "person.alex": "home",
                 "media_player.great_room": "idle",
                 "media_player.bedroom": "idle",
             },
@@ -164,7 +164,7 @@ class ResolverTest(unittest.TestCase):
         runtime = ResolverRuntime(
             states={
                 "binary_sensor.front_door": "on",
-                "person.claudette": "home",
+                "person.sam": "home",
                 "media_player.great_room": "idle",
                 "media_player.bedroom": "idle",
             },
@@ -196,7 +196,7 @@ class ResolverTest(unittest.TestCase):
         ):
             with self.subTest(sensor_state=sensor_state):
                 states = {
-                    "person.david": "home",
+                    "person.alex": "home",
                     "media_player.great_room": "idle",
                     "media_player.bedroom": "idle",
                 }
@@ -259,8 +259,8 @@ class ResolverTest(unittest.TestCase):
         config = sample_config()
         runtime = ResolverRuntime(
             states={
-                "person.david": "home",
-                "person.claudette": "home",
+                "person.alex": "home",
+                "person.sam": "home",
                 "media_player.great_room": "idle",
                 "media_player.bedroom": "idle",
             },
@@ -278,7 +278,7 @@ class ResolverTest(unittest.TestCase):
         )
 
         self.assertTrue(resolution.ok)
-        self.assertEqual(resolution.active_context_id, "david")
+        self.assertEqual(resolution.active_context_id, "alex")
         self.assertEqual(resolution.voice_id, "samantha")
         self.assertEqual(
             resolution.media_path,
@@ -300,16 +300,16 @@ class ResolverTest(unittest.TestCase):
                 "media_player.bedroom": 0.8,
             },
         )
-        self.assertEqual(resolution.present_person_ids, ["david", "claudette"])
-        self.assertEqual(resolution.playback_enabled_person_ids, ["david", "claudette"])
+        self.assertEqual(resolution.present_person_ids, ["alex", "sam"])
+        self.assertEqual(resolution.playback_enabled_person_ids, ["alex", "sam"])
 
     def test_muted_priority_person_does_not_silence_enabled_person(self) -> None:
         config = sample_config()
         config.people[0].playback_enabled_when_home = False
         runtime = ResolverRuntime(
             states={
-                "person.david": "home",
-                "person.claudette": "home",
+                "person.alex": "home",
+                "person.sam": "home",
                 "media_player.great_room": "idle",
                 "media_player.bedroom": "idle",
             },
@@ -327,9 +327,9 @@ class ResolverTest(unittest.TestCase):
 
         self.assertTrue(resolution.ok)
         self.assertFalse(resolution.suppressed)
-        self.assertEqual(resolution.active_context_id, "claudette")
-        self.assertEqual(resolution.playback_enabled_person_ids, ["claudette"])
-        self.assertEqual(resolution.playback_disabled_person_ids, ["david"])
+        self.assertEqual(resolution.active_context_id, "sam")
+        self.assertEqual(resolution.playback_enabled_person_ids, ["sam"])
+        self.assertEqual(resolution.playback_disabled_person_ids, ["alex"])
 
     def test_all_present_people_muted_is_an_intentional_suppression(self) -> None:
         config = sample_config()
@@ -337,8 +337,8 @@ class ResolverTest(unittest.TestCase):
             person.playback_enabled_when_home = False
         runtime = ResolverRuntime(
             states={
-                "person.david": "home",
-                "person.claudette": "home",
+                "person.alex": "home",
+                "person.sam": "home",
             }
         )
 
@@ -352,12 +352,12 @@ class ResolverTest(unittest.TestCase):
         self.assertTrue(resolution.ok)
         self.assertTrue(resolution.suppressed)
         self.assertEqual(resolution.suppression_reason, "all_present_people_muted")
-        self.assertEqual(resolution.playback_disabled_person_ids, ["david", "claudette"])
+        self.assertEqual(resolution.playback_disabled_person_ids, ["alex", "sam"])
 
     def test_an_event_limited_to_some_people_plays_only_while_one_is_home(self) -> None:
         config = sample_config()
         package = next(event for event in config.events if event.id == "front_door_package")
-        package.only_when_home = ["david"]
+        package.only_when_home = ["alex"]
         for voice in config.voices:
             voice.media_by_event = {event.id: "chime.mp3" for event in config.events}
         speakers = {zone.entity_id: "idle" for zone in config.zones}
@@ -375,28 +375,28 @@ class ResolverTest(unittest.TestCase):
             return resolution.suppressed, resolution.suppression_reason
 
         quiet = (True, "required_person_not_home")
-        self.assertEqual(outcome("front_door_package", david="home"), (False, None))
-        self.assertEqual(outcome("front_door_package", david="home", claudette="home"), (False, None))
-        self.assertEqual(outcome("front_door_package", david="not_home", claudette="home"), quiet)
-        self.assertEqual(outcome("front_door_package", david="unavailable", claudette="home"), quiet)
-        self.assertEqual(outcome("front_door_package", david="not_home", claudette="not_home"), quiet)
+        self.assertEqual(outcome("front_door_package", alex="home"), (False, None))
+        self.assertEqual(outcome("front_door_package", alex="home", sam="home"), (False, None))
+        self.assertEqual(outcome("front_door_package", alex="not_home", sam="home"), quiet)
+        self.assertEqual(outcome("front_door_package", alex="unavailable", sam="home"), quiet)
+        self.assertEqual(outcome("front_door_package", alex="not_home", sam="not_home"), quiet)
         # Only that event is limited.
-        self.assertEqual(outcome("front_door_doorbell", david="not_home", claudette="home"), (False, None))
+        self.assertEqual(outcome("front_door_doorbell", alex="not_home", sam="home"), (False, None))
 
         # Playback switches still apply on top.
         for person in config.people:
             person.playback_enabled_when_home = False
-        self.assertEqual(outcome("front_door_package", david="home"), (True, "all_present_people_muted"))
+        self.assertEqual(outcome("front_door_package", alex="home"), (True, "all_present_people_muted"))
 
         # Someone removed from the household does not make the event play for everyone else.
         package.only_when_home = ["moved_out"]
-        self.assertEqual(outcome("front_door_package", david="home"), quiet)
+        self.assertEqual(outcome("front_door_package", alex="home"), quiet)
 
     def test_quiet_window_reduces_volume_and_excludes_quiet_zone(self) -> None:
         config = sample_config()
         runtime = ResolverRuntime(
             states={
-                "person.david": "home",
+                "person.alex": "home",
                 "media_player.great_room": "idle",
                 "media_player.bedroom": "idle",
             },
@@ -425,7 +425,7 @@ class ResolverTest(unittest.TestCase):
         config.zones[1].volume_multiplier = 0.5
         runtime = ResolverRuntime(
             states={
-                "person.david": "home",
+                "person.alex": "home",
                 "media_player.great_room": "idle",
                 "media_player.bedroom": "idle",
             },
@@ -455,7 +455,7 @@ class ResolverTest(unittest.TestCase):
     def test_missing_media_asset_fails_loudly(self) -> None:
         config = sample_config()
         runtime = ResolverRuntime(
-            states={"person.david": "home", "media_player.great_room": "idle"},
+            states={"person.alex": "home", "media_player.great_room": "idle"},
             available_media=set(),
         )
 
@@ -475,7 +475,7 @@ class ResolverTest(unittest.TestCase):
     def test_missing_trigger_sound_asset_fails_loudly(self) -> None:
         config = sample_config()
         runtime = ResolverRuntime(
-            states={"person.david": "home", "media_player.great_room": "idle"},
+            states={"person.alex": "home", "media_player.great_room": "idle"},
             available_media={
                 "media-source://media_source/local/announcements/samantha-front-door.mp3"
             },
@@ -498,7 +498,7 @@ class ResolverTest(unittest.TestCase):
         config = sample_config()
         now = datetime.fromisoformat("2026-05-15T14:00:00")
         runtime = ResolverRuntime(
-            states={"person.david": "home", "media_player.great_room": "idle"},
+            states={"person.alex": "home", "media_player.great_room": "idle"},
             last_triggered_by_event={
                 "front_door_approach": (now - timedelta(seconds=10)).isoformat()
             },
@@ -514,7 +514,7 @@ class ResolverTest(unittest.TestCase):
         config = sample_config()
         runtime = ResolverRuntime(
             states={
-                "person.david": "home",
+                "person.alex": "home",
                 "media_player.great_room": "unavailable",
                 "media_player.bedroom": "idle",
             }
@@ -535,7 +535,7 @@ class ResolverTest(unittest.TestCase):
         config = sample_config()
         runtime = ResolverRuntime(
             states={
-                "person.david": "home",
+                "person.alex": "home",
                 "media_player.bedroom": "idle",
             }
         )
