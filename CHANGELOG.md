@@ -12,6 +12,7 @@
   process's.
 - The check that a sound file exists follows Home Assistant's media folders, so a file in a
   folder other than `/media` or `<config>/media` is no longer reported missing.
+- Internal: the code paths that could only run without Home Assistant are gone.
 
 ## 0.6.2
 

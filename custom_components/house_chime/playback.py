@@ -157,31 +157,17 @@ async def _playback_url(hass: Any, media_path: str) -> str:
 
 
 async def _signed_path(hass: Any, path: str) -> str:
-    """Return a short-lived signed HA path when running inside Home Assistant."""
+    """Return a short-lived signed HA path."""
 
-    if signer := getattr(hass, "async_sign_path", None):
-        return await signer(path)
+    from homeassistant.components.http.auth import async_sign_path
 
-    try:
-        from homeassistant.components.http.auth import async_sign_path
-    except Exception:
-        _LOGGER.debug("Home Assistant path signing helper is unavailable", exc_info=True)
-        return path
-
-    expiration = timedelta(seconds=300)
     try:
         return async_sign_path(
             hass,
             path,
-            expiration,
+            timedelta(seconds=300),
             use_content_user=True,
         )
-    except TypeError:
-        try:
-            return async_sign_path(hass, path, expiration)
-        except TypeError as err:
-            _LOGGER.warning("Home Assistant path signing helper rejected supported signatures")
-            raise PlaybackMediaError(f"playback_url_signing_failed:{type(err).__name__}") from err
     except Exception as err:
         _LOGGER.warning("Home Assistant path signing failed", exc_info=True)
         raise PlaybackMediaError(f"playback_url_signing_failed:{type(err).__name__}") from err
@@ -191,23 +177,17 @@ async def _assert_playback_url_reachable(hass: Any, url: str, label: str) -> Non
     """Verify Music Assistant can fetch the URL shape before handoff."""
 
     status = await _probe_playback_url(hass, url)
-    if status is None or 200 <= status < 400:
+    if 200 <= status < 400:
         return
     raise PlaybackMediaError(
         f"playback_url_unreachable:{label}:http_{status}:{_redact_url(url)}"
     )
 
 
-async def _probe_playback_url(hass: Any, url: str) -> int | None:
+async def _probe_playback_url(hass: Any, url: str) -> int:
     """Return HTTP status for a small unauthenticated media probe."""
 
-    if probe := getattr(hass, "async_probe_playback_url", None):
-        return await probe(url)
-
-    try:
-        from homeassistant.helpers.aiohttp_client import async_get_clientsession
-    except Exception:
-        return None
+    from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
     session = async_get_clientsession(hass)
     try:
@@ -224,15 +204,9 @@ def _redact_url(url: str) -> str:
 
 
 def _ha_base_url(hass: Any) -> str:
-    try:
-        from homeassistant.helpers.network import get_url
+    from homeassistant.helpers.network import get_url
 
-        return get_url(hass, prefer_external=False).rstrip("/")
-    except Exception:
-        config = getattr(hass, "config", None)
-        api = getattr(config, "api", None)
-        base_url = getattr(api, "base_url", None) or getattr(config, "internal_url", None)
-        return str(base_url or "").rstrip("/")
+    return get_url(hass, prefer_external=False).rstrip("/")
 
 
 def _incompatible_music_assistant_targets(hass: Any, entity_ids: list[str]) -> list[str]:

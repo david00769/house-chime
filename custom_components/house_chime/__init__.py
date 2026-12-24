@@ -16,28 +16,11 @@ else:
     HomeAssistant = Any
     ServiceCall = Any
 
-try:
-    from homeassistant.core import SupportsResponse, callback
-    import voluptuous as vol
-    import homeassistant.helpers.config_validation as cv
-    from homeassistant.helpers.dispatcher import async_dispatcher_send
-except ModuleNotFoundError:
-    SupportsResponse = None
-    vol = None
-    cv = None
-    async_dispatcher_send = None
-
-    def callback(func):
-        return func
-
-try:
-    from homeassistant.helpers.event import (
-        async_call_later,
-        async_track_state_change_event,
-    )
-except ModuleNotFoundError:
-    async_call_later = None
-    async_track_state_change_event = None
+from homeassistant.core import SupportsResponse, callback
+import homeassistant.helpers.config_validation as cv
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.event import async_call_later, async_track_state_change_event
+import voluptuous as vol
 
 from .activity import fire_announcement_event
 from .approach_delay import (
@@ -113,61 +96,41 @@ def _ensure_list(value: Any) -> list[Any]:
     return [value]
 
 
-EVENT_SCHEMA = (
-    vol.Schema(
-        {
-            vol.Required(CONF_EVENT_ID): cv.string,
-            vol.Optional(CONF_SKIP_DUPLICATE_SUPPRESSION, default=False): cv.boolean,
-        }
-    )
-    if vol is not None and cv is not None
-    else None
+EVENT_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_EVENT_ID): cv.string,
+        vol.Optional(CONF_SKIP_DUPLICATE_SUPPRESSION, default=False): cv.boolean,
+    }
 )
 
-SET_SPEAKERS_SCHEMA = (
-    vol.Schema(
-        {
-            vol.Required(CONF_ENTITY_IDS): cv.entity_ids,
-        }
-    )
-    if vol is not None and cv is not None
-    else None
+SET_SPEAKERS_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_ENTITY_IDS): cv.entity_ids,
+    }
 )
 
-PLAYBACK_ROUTE_SCHEMA = (
-    vol.Schema(
-        {
-            vol.Required(CONF_TARGET_PLAYER_ENTITY_ID): cv.entity_id,
-            vol.Required(CONF_SOURCE): cv.string,
-            vol.Required(CONF_ZONE_ENTITY_IDS): cv.entity_ids,
-        }
-    )
-    if vol is not None and cv is not None
-    else None
+PLAYBACK_ROUTE_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_TARGET_PLAYER_ENTITY_ID): cv.entity_id,
+        vol.Required(CONF_SOURCE): cv.string,
+        vol.Required(CONF_ZONE_ENTITY_IDS): cv.entity_ids,
+    }
 )
 
-SET_PLAYBACK_ROUTES_SCHEMA = (
-    vol.Schema(
-        {
-            vol.Required(CONF_PLAYBACK_ROUTES): vol.All(
-                _ensure_list,
-                [PLAYBACK_ROUTE_SCHEMA],
-            ),
-        }
-    )
-    if vol is not None and PLAYBACK_ROUTE_SCHEMA is not None
-    else None
+SET_PLAYBACK_ROUTES_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_PLAYBACK_ROUTES): vol.All(
+            _ensure_list,
+            [PLAYBACK_ROUTE_SCHEMA],
+        ),
+    }
 )
 
-SET_PERSON_PLAYBACK_SCHEMA = (
-    vol.Schema(
-        {
-            vol.Required(CONF_PERSON_ID): cv.string,
-            vol.Required(CONF_PLAYBACK_ENABLED): cv.boolean,
-        }
-    )
-    if vol is not None and cv is not None
-    else None
+SET_PERSON_PLAYBACK_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_PERSON_ID): cv.string,
+        vol.Required(CONF_PLAYBACK_ENABLED): cv.boolean,
+    }
 )
 
 
@@ -217,18 +180,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     def handle_tracked_state_change(event: Any) -> None:
         _handle_state_change(hass, entry.entry_id, event)
 
-    if tracked_entity_ids and async_track_state_change_event is not None:
+    if tracked_entity_ids:
         entry.async_on_unload(
             async_track_state_change_event(
                 hass,
                 tracked_entity_ids,
-                handle_tracked_state_change,
-            )
-        )
-    elif tracked_entity_ids:
-        entry.async_on_unload(
-            hass.bus.async_listen(
-                "state_changed",
                 handle_tracked_state_change,
             )
         )
@@ -493,9 +449,7 @@ def _register_services(hass: HomeAssistant) -> None:
         _publish_status_updated(hass, data)
         return result
 
-    response_kwargs = {}
-    if SupportsResponse is not None:
-        response_kwargs["supports_response"] = SupportsResponse.OPTIONAL
+    response_kwargs = {"supports_response": SupportsResponse.OPTIONAL}
 
     hass.services.async_register(DOMAIN, SERVICE_DISCOVER, handle_discover, **response_kwargs)
     hass.services.async_register(
@@ -708,12 +662,7 @@ def _schedule_setup_issue_sync(hass: HomeAssistant, data: dict[str, Any]) -> Non
     """Refresh Repair issues after a tracked sensor changes health."""
 
     coroutine = async_sync_setup_issues(hass, data["config"], _state_map(hass))
-    if hasattr(hass, "async_create_task"):
-        hass.async_create_task(coroutine)
-    elif hasattr(hass, "loop"):
-        hass.loop.create_task(coroutine)
-    else:
-        coroutine.close()
+    hass.async_create_task(coroutine)
 
 
 def _refresh_presence_for_entity(
@@ -814,7 +763,7 @@ def _schedule_door_guard_expiry(
         cancel_timer()
     data["door_guard_cancel_timer"] = None
     deadline = _deadline_datetime(data.get("door_suppression_until"))
-    if deadline is None or async_call_later is None:
+    if deadline is None:
         return
     now = now or datetime.now(timezone.utc)
     delay = max(0.0, (_as_utc(deadline) - _as_utc(now)).total_seconds())
@@ -959,23 +908,22 @@ def _start_approach_wait(
         cancel_timer()
     data["approach_wait_cancel_timer"] = None
 
-    if async_call_later is not None:
-        deadline = _deadline_datetime(wait_until)
-        delay = (
-            max(0.0, (_as_utc(deadline) - _as_utc(now)).total_seconds())
-            if deadline is not None
-            else 0.0
-        )
+    deadline = _deadline_datetime(wait_until)
+    delay = (
+        max(0.0, (_as_utc(deadline) - _as_utc(now)).total_seconds())
+        if deadline is not None
+        else 0.0
+    )
 
-        @callback
-        def complete_approach_wait(_now: datetime) -> None:
-            _schedule_approach_completion(hass, entry_id, wait_until)
+    @callback
+    def complete_approach_wait(_now: datetime) -> None:
+        _schedule_approach_completion(hass, entry_id, wait_until)
 
-        data["approach_wait_cancel_timer"] = async_call_later(
-            hass,
-            delay,
-            complete_approach_wait,
-        )
+    data["approach_wait_cancel_timer"] = async_call_later(
+        hass,
+        delay,
+        complete_approach_wait,
+    )
     _refresh_approach_delay_status(hass, data)
     _publish_status_updated(hass, data)
 
@@ -992,10 +940,7 @@ def _schedule_approach_completion(
     if data is None or data.get("approach_wait_until") != expected_deadline:
         return
     coroutine = _complete_approach_wait(hass, entry_id, expected_deadline)
-    if hasattr(hass, "async_create_task"):
-        hass.async_create_task(coroutine)
-    else:
-        hass.loop.create_task(coroutine)
+    hass.async_create_task(coroutine)
 
 
 async def _complete_approach_wait(
@@ -1149,8 +1094,7 @@ def _as_utc(value: datetime) -> datetime:
 def _publish_status_updated(hass: HomeAssistant, data: dict[str, Any]) -> None:
     """Notify status entities after their backing status dictionary changes."""
 
-    if async_dispatcher_send is not None:
-        async_dispatcher_send(hass, SIGNAL_STATUS_UPDATED)
+    async_dispatcher_send(hass, SIGNAL_STATUS_UPDATED)
     hass.bus.async_fire(BUS_EVENT_STATUS_UPDATED, {"entry_id": _entry_id_for_data(hass, data)})
 
 

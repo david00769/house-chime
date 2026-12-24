@@ -4,13 +4,16 @@ import sys
 from datetime import timedelta
 from types import ModuleType
 import unittest
+from unittest.mock import patch
 
+from custom_components.house_chime import playback
 from custom_components.house_chime.models import AnnouncementResolution
 from custom_components.house_chime.playback import (
     PlaybackMediaError,
     play_music_assistant_announcement,
 )
 
+REAL_SIGNED_PATH = playback._signed_path
 ANNOUNCEMENT_FEATURES = 512 | 1048576
 
 
@@ -80,16 +83,27 @@ class FakeHass:
         self.config = type("Config", (), {"internal_url": "http://ha.local:8123"})()
         self.probe_status = 200
 
-    async def async_probe_playback_url(self, url: str) -> int:
-        return self.probe_status
+
+async def _fake_probe(hass, url: str) -> int:
+    return hass.probe_status
 
 
-class FakeSignPathHass(FakeHass):
-    async def async_sign_path(self, path: str, expiration: int = 300) -> str:
-        return f"{path}?authSig=test-signature&expires={expiration}"
+async def _unsigned(hass, path: str) -> str:
+    return path
 
 
 class PlaybackTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self) -> None:
+        # What needs a running Home Assistant; ha_tests/test_play.py runs the real ones.
+        for name, stand_in in (
+            ("_probe_playback_url", _fake_probe),
+            ("_signed_path", _unsigned),
+            ("_ha_base_url", lambda hass: hass.config.internal_url),
+        ):
+            patcher = patch.object(playback, name, stand_in)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
     async def test_playback_uses_simultaneous_targets_and_restores_volume(self) -> None:
         hass = FakeHass()
         resolution = AnnouncementResolution(
@@ -221,40 +235,31 @@ class PlaybackTest(unittest.IsolatedAsyncioTestCase):
             1,
         )
 
-    async def test_playback_uses_signed_paths_when_home_assistant_supports_them(self) -> None:
-        from custom_components.house_chime import playback
+    async def test_local_media_is_played_from_its_signed_url(self) -> None:
+        async def signed(hass, path: str) -> str:
+            return f"{path}?authSig=test-signature"
 
-        original_signed_path = playback._signed_path
+        hass = FakeHass()
+        resolution = AnnouncementResolution(
+            event_id="front_door_doorbell",
+            ok=True,
+            media_path="media-source://media_source/local/announcements/voice.mp3",
+            target_player_entity_ids=["media_player.great_room"],
+            volume_level=0.5,
+        )
 
-        async def fake_signed_path(hass, path):
-            return await hass.async_sign_path(path)
-
-        playback._signed_path = fake_signed_path
-        try:
-            hass = FakeSignPathHass()
-            resolution = AnnouncementResolution(
-                event_id="front_door_doorbell",
-                ok=True,
-                media_path="media-source://media_source/local/announcements/voice.mp3",
-                target_player_entity_ids=["media_player.great_room"],
-                volume_level=0.5,
-            )
-
+        with patch.object(playback, "_signed_path", signed):
             await play_music_assistant_announcement(hass, resolution)
-        finally:
-            playback._signed_path = original_signed_path
 
         music_call = [
             call for call in hass.services.calls if call[0] == "music_assistant"
         ][0]
         self.assertEqual(
             music_call[2]["url"],
-            "http://ha.local:8123/media/local/announcements/voice.mp3?authSig=test-signature&expires=300",
+            "http://ha.local:8123/media/local/announcements/voice.mp3?authSig=test-signature",
         )
 
     async def test_signing_helper_receives_timedelta_expiration(self) -> None:
-        from custom_components.house_chime import playback
-
         module_names = [
             "homeassistant",
             "homeassistant.components",
@@ -283,7 +288,7 @@ class PlaybackTest(unittest.IsolatedAsyncioTestCase):
             }
         )
         try:
-            signed = await playback._signed_path(FakeHass(), "/media/local/test.mp3")
+            signed = await REAL_SIGNED_PATH(FakeHass(), "/media/local/test.mp3")
         finally:
             for name, original in originals.items():
                 if original is None:

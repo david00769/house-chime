@@ -66,9 +66,6 @@ class Hass:
         self.data = {DOMAIN: {"entry-1": self.entry}}
         _register_services(self)
 
-    async def async_probe_playback_url(self, url: str) -> int:
-        return 200
-
     def has_service(self, domain: str, service: str) -> bool:
         return (domain, service) in self.handlers or domain == "music_assistant"
 
@@ -109,6 +106,11 @@ async def _everything_exists(hass, resolution) -> set[str]:
     return {path for path in (resolution.media_path, resolution.trigger_sound_path) if path}
 
 
+async def _reachable(hass, url: str) -> int:
+    return 200
+
+
+@patch("custom_components.house_chime.playback._probe_playback_url", _reachable)
 @patch("custom_components.house_chime.async_available_media_for_resolution", _everything_exists)
 class ConcurrentPlayTest(unittest.IsolatedAsyncioTestCase):
     async def test_two_events_at_once_play_once(self) -> None:

@@ -101,6 +101,8 @@ def fake_runtime(
         services=FakeServices(),
         bus=FakeBus(),
         data={DOMAIN: {"entry-1": data}},
+        # The Repair refresh after a sensor change is not what these tests look at.
+        async_create_task=lambda coroutine: coroutine.close(),
     )
     return hass, data
 
