@@ -925,7 +925,7 @@ def test_event_form_chooses_who_must_be_home_and_can_clear_it() -> None:
     form = asyncio.run(flow.async_step_event_front_door_doorbell())
     key = next(item for item in form["data_schema"].schema if str(item) == "only_when_home")
     assert key.description["suggested_value"] == ["moved_out"]
-    offered = form["data_schema"].schema[key].config.options
+    offered = form["data_schema"].schema[key].config.kwargs["options"]
     assert "moved_out" in [option["value"] for option in offered]
 
     form = asyncio.run(flow.async_step_event_front_door_package())
