@@ -35,6 +35,11 @@ means "do not play because of this person". In practice:
 - If everyone at home has playback off, House Chime stays quiet on purpose and
   records the reason `all_present_people_muted`, not a failure.
 - If nobody is home, it uses the fallback you set, and can still play.
+- To limit one announcement to certain people, open it under **Announcements** and
+  choose them in **Only when one of these people is home**. It then plays only while
+  at least one of them is home, whoever else is there, and stays quiet when nobody
+  is. The reason recorded is `required_person_not_home`. The playback switches above
+  still apply.
 
 **People home**, **Enabled listeners home** and **Muted listeners home** update
 whenever one of these people, or a device tracker you added for them under
@@ -47,7 +52,9 @@ dashboard.
 
 For each of Approach, Package and Doorbell, set whether it is on, its recording
 (the voice media), the optional sound before it, and its duplicate window: the
-time in which a repeat of the same event is ignored.
+time in which a repeat of the same event is ignored. Package and Doorbell also
+have a **source**, the entity House Chime listens to; see
+[Connecting events](#connecting-events).
 
 House Chime plays audio files that are already in Home Assistant's media
 library; it does not record or generate audio. To add one:
@@ -197,9 +204,9 @@ dashboards and troubleshooting.
 
 ### Review / Dry Run
 
-**Review / Dry Run** shows, for each event, whether it is ready, the door's
-current state, and any wait or quiet time with its end, without playing
-anything.
+**Review / Dry Run** shows, for each event, whether it is ready, its source and
+the source's state, the door's current state, and any wait or quiet time with its
+end, without playing anything.
 
 ## Testing without sound, and with it
 
@@ -220,6 +227,9 @@ seems to do nothing, look at these entities on the House Chime device:
 - **Activity**: updates whenever House Chime handles an event. If it updates but
   the status entities do not, reload the integration and update House Chime.
 - **Last failure reason**, **Last failed event** and **Last resolution valid**.
+- **Package last received** and **Doorbell last received**: when each event last
+  reached House Chime, from its source or `ingest_event`. These, and the last
+  played, failed and resolved events, keep their values across a restart.
 
 Then look at **Settings > Repairs**. The
 [example dashboard](examples/lovelace-dashboard.yaml) gathers these in one place,
@@ -228,9 +238,25 @@ settings belong under Devices & services.
 
 ## Connecting events
 
-Use your doorbell or camera integration as the automation trigger for Doorbell
-and Package, add House Chime's conditions if you want them, and call
-`house_chime.ingest_event`:
+Choose each event's source under **Configure > Announcements > Package** (or
+**Doorbell**). House Chime listens to it directly and plays the event when:
+
+| Source | Counts as the event when |
+| --- | --- |
+| Event entity (`event.*`) | It records a new event, of one of the chosen event types if you chose any (for a doorbell, usually `ring`). |
+| Button or helper button (`button.*`, `input_button.*`) | It is pressed. Its first press ever counts too. |
+| Binary sensor or toggle helper (`binary_sensor.*`, `input_boolean.*`) | It turns from off to on. |
+
+It never counts an entity being created at startup, or coming back from
+`unavailable` with the time of an old press. Duplicates, quiet hours and presence
+apply exactly as for `ingest_event`. If the source is deleted or becomes
+unavailable, House Chime raises a Repair naming the event (a button or event
+entity that has never fired is `unknown`, which is fine). **Review / Dry Run**
+shows each event's source and its state.
+
+If you would rather use your own automation, leave the source empty, use your
+doorbell or camera integration as the trigger, add House Chime's conditions if you
+want them, and call `house_chime.ingest_event`:
 
 ```yaml
 triggers:
@@ -250,3 +276,14 @@ actions:
 Use `front_door_doorbell` for the doorbell. A Doorbell event also cancels a
 waiting Approach and starts the quiet time. For Approach there is no
 automation; choose its sensor as described above.
+
+Each event has one route. While an event has a source, `ingest_event` refuses it
+with `event_source_configured`, so a leftover automation cannot make it play twice.
+When you move an event to a source, turn its old automation off.
+
+### Speakers that go offline
+
+If a selected speaker has been unavailable for 10 minutes, House Chime raises a
+Repair listing it, and clears it when the speaker is back. A speaker that drops
+out for a moment does not raise one. The blueprint in the README, "Keeping
+speakers available", can also alert you and try to recover.

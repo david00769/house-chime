@@ -183,6 +183,7 @@ class RepairsTest(unittest.TestCase):
             [
                 "setup_delayed_approach_setup_required",
                 "setup_door_sensor_problem",
+                "setup_speakers_unavailable",
             ],
         )
 

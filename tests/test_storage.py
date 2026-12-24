@@ -11,7 +11,7 @@ class StorageTest(unittest.TestCase):
         migrated, changed = migrate_config_dict({})
 
         self.assertTrue(changed)
-        self.assertEqual(migrated["version"], 5)
+        self.assertEqual(migrated["version"], 6)
         self.assertEqual(migrated["people"], [])
         self.assertEqual(migrated["zones"], [])
         self.assertEqual(migrated["playback_routes"], [])
@@ -49,7 +49,7 @@ class StorageTest(unittest.TestCase):
         )
 
         self.assertTrue(changed)
-        self.assertEqual(migrated["version"], 5)
+        self.assertEqual(migrated["version"], 6)
         self.assertEqual(migrated["zones"][0]["volume_multiplier"], 1.0)
 
     def test_migration_drops_removed_bridge_helper_fields(self) -> None:
@@ -78,7 +78,7 @@ class StorageTest(unittest.TestCase):
         )
 
         self.assertTrue(changed)
-        self.assertEqual(migrated["version"], 5)
+        self.assertEqual(migrated["version"], 6)
         self.assertTrue(migrated["people"][0]["playback_enabled_when_home"])
 
     def test_v3_migration_preserves_existing_configuration_and_adds_door_guard(self) -> None:
@@ -159,11 +159,13 @@ class StorageTest(unittest.TestCase):
         }
         expected_existing = deepcopy(source)
         expected_existing.pop("version")
+        for event in expected_existing["events"]:
+            event.update(source_entity_id=None, source_event_types=[])
 
         migrated, changed = migrate_config_dict(source)
 
         self.assertTrue(changed)
-        self.assertEqual(migrated["version"], 5)
+        self.assertEqual(migrated["version"], 6)
         for key, expected in expected_existing.items():
             self.assertEqual(migrated[key], expected, key)
         self.assertEqual(
@@ -187,7 +189,7 @@ class StorageTest(unittest.TestCase):
         )
 
         self.assertTrue(changed)
-        self.assertEqual(migrated["version"], 5)
+        self.assertEqual(migrated["version"], 6)
         self.assertEqual(
             migrated["approach_delay"],
             {"sensor_entity_id": None, "delay_seconds": 30},
@@ -199,6 +201,30 @@ class StorageTest(unittest.TestCase):
                 "cooldown_seconds": 240,
             },
         )
+
+    def test_v5_migration_adds_empty_event_sources(self) -> None:
+        migrated, changed = migrate_config_dict(
+            {
+                "version": 5,
+                "events": [
+                    {"id": "front_door_package", "name": "Package", "enabled": True},
+                    {
+                        "id": "front_door_doorbell",
+                        "name": "Doorbell",
+                        "source_entity_id": "event.front_door_chime",
+                        "source_event_types": ["ring"],
+                    },
+                ],
+            }
+        )
+
+        self.assertTrue(changed)
+        self.assertEqual(migrated["version"], 6)
+        package, doorbell = migrated["events"]
+        self.assertIsNone(package["source_entity_id"])
+        self.assertEqual(package["source_event_types"], [])
+        self.assertEqual(doorbell["source_entity_id"], "event.front_door_chime")
+        self.assertEqual(doorbell["source_event_types"], ["ring"])
 
     def test_approach_delay_is_normalised_to_the_public_range(self) -> None:
         too_high, high_changed = migrate_config_dict(

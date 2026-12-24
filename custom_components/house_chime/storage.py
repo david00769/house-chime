@@ -6,7 +6,7 @@ from typing import Any
 
 from .const import DEFAULT_EVENTS, DEFAULT_VOICES
 
-CURRENT_CONFIG_VERSION = 5
+CURRENT_CONFIG_VERSION = 6
 
 DEFAULT_EVENT_NAMES = {
     "front_door_approach": "Front door approach",
@@ -75,6 +75,13 @@ def migrate_config_dict(data: dict[str, Any] | None) -> tuple[dict[str, Any], bo
         config["version"] = 5
         changed = True
 
+    if config["version"] < 6:
+        for event in config.get("events", []):
+            event.setdefault("source_entity_id", None)
+            event.setdefault("source_event_types", [])
+        config["version"] = 6
+        changed = True
+
     if config["version"] < CURRENT_CONFIG_VERSION:
         config["version"] = CURRENT_CONFIG_VERSION
         changed = True
@@ -110,6 +117,8 @@ def migrate_config_dict(data: dict[str, Any] | None) -> tuple[dict[str, Any], bo
                 "common_trigger_sound": None,
                 "trigger_sound_by_context": {},
                 "duplicate_window_seconds": 45,
+                "source_entity_id": None,
+                "source_event_types": [],
             }
             for event_id in DEFAULT_EVENTS
         ]

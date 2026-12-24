@@ -44,6 +44,10 @@ views:
             name: Announcement speakers
           - entity: sensor.house_chime_last_played_event
             name: Last announcement
+          - entity: sensor.house_chime_package_last_received
+            name: Package last received
+          - entity: sensor.house_chime_doorbell_last_received
+            name: Doorbell last received
 
       - type: grid
         title: Dry Run

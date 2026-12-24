@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from .const import DOMAIN
+from .sources import source_problem
 
 
 def _code(text: str | None) -> str | None:
@@ -36,6 +37,20 @@ def _resolution(resolution: Any) -> dict[str, Any]:
     }
 
 
+def _announcement(event: Any, states: dict[str, str], status: dict[str, Any]) -> dict[str, Any]:
+    """One announcement's setup: the kind of source and its health, never its entity id."""
+    source = event.source_entity_id
+    problem = source_problem(source, states)
+    return {
+        "enabled": event.enabled,
+        "only_when_home_count": len(event.only_when_home),
+        "source_kind": source.split(".", 1)[0] if source else None,
+        "source_event_types_count": len(event.source_event_types),
+        "source_problem": (states.get(source) or "missing") if problem else None,
+        "last_received": status.get(f"last_received_{event.id}"),
+    }
+
+
 async def async_get_config_entry_diagnostics(hass: Any, entry: Any) -> dict[str, Any]:
     """Return diagnostics that name no person, room, entity or file."""
 
@@ -45,6 +60,7 @@ async def async_get_config_entry_diagnostics(hass: Any, entry: Any) -> dict[str,
     approach_delay = getattr(config, "approach_delay", None)
     door_guard = getattr(config, "door_guard", None)
     status = data.get("status", {})
+    states = {state.entity_id: state.state for state in hass.states.async_all()}
     return {
         "entry_id": entry.entry_id,
         "config_version": getattr(config, "version", None),
@@ -91,6 +107,10 @@ async def async_get_config_entry_diagnostics(hass: Any, entry: Any) -> dict[str,
                 "approach_suppression_until",
             ),
             "warning": _code(status.get("door_guard_warning")),
+        },
+        "announcements": {
+            event.id: _announcement(event, states, status)
+            for event in getattr(config, "events", [])
         },
         "last_resolution": _resolution(last_resolution) if last_resolution else None,
     }

@@ -117,6 +117,12 @@ def resolve_announcement(
     resolution.playback_enabled_person_ids = enabled_person_ids
     resolution.playback_disabled_person_ids = disabled_person_ids
 
+    # A chosen person who was removed from the household counts as not home.
+    if event.only_when_home and not set(event.only_when_home) & set(present_person_ids):
+        resolution.suppressed = True
+        resolution.suppression_reason = "required_person_not_home"
+        return resolution
+
     # A shared speaker can only play once. If everyone present opts out, this
     # is an intentional suppression, not a failed announcement.
     if present_person_ids and not enabled_person_ids:

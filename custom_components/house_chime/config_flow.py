@@ -37,6 +37,7 @@ from .models import (
     ZoneConfig,
 )
 from .resolver import evaluate_door_guard, resolve_announcement
+from .sources import SOURCE_DOMAINS, source_problem
 from .storage import migrate_config_dict
 
 NONE_VALUE = "__none__"
@@ -314,7 +315,7 @@ class HouseChimeOptionsFlow(config_entries.OptionsFlow):
                     ),
                     vol.Optional(
                         "trigger_sound",
-                        default=_media_selector_default(
+                        description=_media_suggestion(
                             event.trigger_sound_by_context.get(person.id)
                         ),
                     ): _media_selector(),
@@ -642,6 +643,8 @@ class HouseChimeOptionsFlow(config_entries.OptionsFlow):
                             existing.duplicate_window_seconds,
                         )
                     ),
+                    only_when_home=_list_value(user_input.get("only_when_home")),
+                    **_source_fields(event_id, user_input),
                 )
                 if existing.id == event_id
                 else existing
@@ -665,7 +668,7 @@ class HouseChimeOptionsFlow(config_entries.OptionsFlow):
             ): selector.SelectSelector(selector.SelectSelectorConfig(options=voice_options)),
             vol.Optional(
                 "common_trigger_sound",
-                default=_media_selector_default(event.common_trigger_sound),
+                description=_media_suggestion(event.common_trigger_sound),
             ): _media_selector(),
             vol.Optional(
                 "duplicate_window_seconds",
@@ -679,6 +682,22 @@ class HouseChimeOptionsFlow(config_entries.OptionsFlow):
                 )
             ),
         }
+        people_options = _person_options(config)
+        if people_options:
+            # Suggested, not default, so the choice can be cleared again.
+            offered = {option["value"] for option in people_options}
+            fields[
+                vol.Optional(
+                    "only_when_home",
+                    description={
+                        "suggested_value": [item for item in event.only_when_home if item in offered]
+                    },
+                )
+            ] = selector.SelectSelector(
+                selector.SelectSelectorConfig(options=people_options, multiple=True)
+            )
+        if event_id != EVENT_FRONT_DOOR_APPROACH:
+            fields.update(_source_schema(event, self.hass.states.async_all()))
         return self.async_show_form(
             step_id=step_id,
             data_schema=vol.Schema(fields),
@@ -729,7 +748,7 @@ class HouseChimeOptionsFlow(config_entries.OptionsFlow):
         fields = {
             vol.Optional(
                 _media_field(voice.id, event_id),
-                default=_media_selector_default(voice.media_by_event.get(event_id)),
+                description=_media_suggestion(voice.media_by_event.get(event_id)),
             ): _media_selector()
             for voice in config.voices
         }
@@ -863,7 +882,11 @@ class HouseChimeOptionsFlow(config_entries.OptionsFlow):
                 or resolution.warnings
                 or ["ok"]
             )
-            summaries.append(f"{_event_label(event_id)}: {status} ({detail})")
+            summaries.append(
+                f"{_event_label(event_id)}: {status} ({detail})"
+                + _only_when_home_summary(config, event_id)
+                + _source_summary(config, event_id, states)
+            )
         services = getattr(self.hass, "services", None)
         has_music_assistant = True
         if services is not None and hasattr(services, "has_service"):
@@ -1092,10 +1115,16 @@ def _media_selector():
     return str
 
 
-def _media_selector_default(value: str | None) -> dict[str, str]:
+def _media_suggestion(value: str | None) -> dict[str, Any]:
+    """Pre-fill a media field without making it a default.
+
+    Home Assistant's media selector rejects an empty default, so a form whose media was
+    unset could not be saved; and a default would refill a field the user cleared.
+    """
+
     if not value:
-        return {}
-    return {"media_content_id": value, "media_content_type": "audio/mpeg"}
+        return {"suggested_value": None}
+    return {"suggested_value": {"media_content_id": value, "media_content_type": "audio/mpeg"}}
 
 
 def _media_value(value: Any) -> str:
@@ -1112,3 +1141,72 @@ def _list_value(value: Any) -> list[str]:
     if isinstance(value, str):
         return [value] if value else []
     return list(value)
+
+
+def _source_fields(event_id: str, user_input: dict[str, Any]) -> dict[str, Any]:
+    """The event's source from its form. Approach has none: it uses its presence sensor."""
+
+    source = None if event_id == EVENT_FRONT_DOOR_APPROACH else user_input.get("source_entity_id") or None
+    event_types = _list_value(user_input.get("source_event_types"))
+    return {
+        "source_entity_id": source,
+        "source_event_types": event_types if source and source.startswith("event.") else [],
+    }
+
+
+def _source_schema(event: EventConfig, states) -> dict:
+    """Source fields for Package and Doorbell: the entity, and for an event entity which of
+    its event types count (offered from the chosen entity's own list)."""
+
+    # Suggested, not default: a default would refill a field the user emptied, and a
+    # source could never be cleared.
+    source_field = vol.Optional(
+        "source_entity_id",
+        description={"suggested_value": event.source_entity_id},
+    )
+    known_types = next(
+        (
+            list(state.attributes.get("event_types") or [])
+            for state in states
+            if state.entity_id == event.source_entity_id
+        ),
+        [],
+    )
+    options = list(dict.fromkeys([*known_types, *event.source_event_types]))
+    return {
+        source_field: selector.EntitySelector(
+            selector.EntitySelectorConfig(domain=list(SOURCE_DOMAINS))
+        ),
+        vol.Optional(
+            "source_event_types",
+            description={"suggested_value": list(event.source_event_types)},
+        ): selector.SelectSelector(
+            selector.SelectSelectorConfig(options=options, multiple=True, custom_value=True)
+        ),
+    }
+
+
+def _only_when_home_summary(config: AnnouncementConfig, event_id: str) -> str:
+    """Who must be home for an event to play, for Review."""
+
+    event = next((item for item in config.events if item.id == event_id), None)
+    if event is None or not event.only_when_home:
+        return ""
+    names = [
+        person.name
+        for person in config.people
+        if person.in_scope and person.id in event.only_when_home
+    ]
+    return f"; only when home: {', '.join(names) or 'someone no longer in the household'}"
+
+
+def _source_summary(config: AnnouncementConfig, event_id: str, states: dict[str, str]) -> str:
+    """Where an event comes from, for Review."""
+
+    if event_id == EVENT_FRONT_DOOR_APPROACH:
+        return ""
+    event = next((item for item in config.events if item.id == event_id), None)
+    if event is None or not event.source_entity_id:
+        return "; source: none; an automation must call Receive source event"
+    problem = source_problem(event.source_entity_id, states)
+    return f"; source {event.source_entity_id} ({problem or states.get(event.source_entity_id)})"

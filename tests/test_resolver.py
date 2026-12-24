@@ -354,6 +354,44 @@ class ResolverTest(unittest.TestCase):
         self.assertEqual(resolution.suppression_reason, "all_present_people_muted")
         self.assertEqual(resolution.playback_disabled_person_ids, ["david", "claudette"])
 
+    def test_an_event_limited_to_some_people_plays_only_while_one_is_home(self) -> None:
+        config = sample_config()
+        package = next(event for event in config.events if event.id == "front_door_package")
+        package.only_when_home = ["david"]
+        for voice in config.voices:
+            voice.media_by_event = {event.id: "chime.mp3" for event in config.events}
+        speakers = {zone.entity_id: "idle" for zone in config.zones}
+
+        def outcome(event_id: str, **home: str) -> tuple[bool, str | None]:
+            resolution = resolve_announcement(
+                config,
+                event_id,
+                ResolverRuntime(
+                    states={**speakers, **{f"person.{name}": state for name, state in home.items()}}
+                ),
+                now=datetime.fromisoformat("2026-05-15T14:00:00"),
+            )
+            self.assertTrue(resolution.ok, resolution.errors)
+            return resolution.suppressed, resolution.suppression_reason
+
+        quiet = (True, "required_person_not_home")
+        self.assertEqual(outcome("front_door_package", david="home"), (False, None))
+        self.assertEqual(outcome("front_door_package", david="home", claudette="home"), (False, None))
+        self.assertEqual(outcome("front_door_package", david="not_home", claudette="home"), quiet)
+        self.assertEqual(outcome("front_door_package", david="unavailable", claudette="home"), quiet)
+        self.assertEqual(outcome("front_door_package", david="not_home", claudette="not_home"), quiet)
+        # Only that event is limited.
+        self.assertEqual(outcome("front_door_doorbell", david="not_home", claudette="home"), (False, None))
+
+        # Playback switches still apply on top.
+        for person in config.people:
+            person.playback_enabled_when_home = False
+        self.assertEqual(outcome("front_door_package", david="home"), (True, "all_present_people_muted"))
+
+        # Someone removed from the household does not make the event play for everyone else.
+        package.only_when_home = ["moved_out"]
+        self.assertEqual(outcome("front_door_package", david="home"), quiet)
+
     def test_quiet_window_reduces_volume_and_excludes_quiet_zone(self) -> None:
         config = sample_config()
         runtime = ResolverRuntime(

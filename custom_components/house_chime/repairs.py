@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from typing import Any
 
 from .const import DOMAIN
 from .const import EVENT_FRONT_DOOR_APPROACH, STATE_UNAVAILABLE, STATE_UNKNOWN
 from .models import AnnouncementConfig, AnnouncementResolution
+from .sources import event_sources, source_problem
+
+#: A selected speaker raises a Repair once it has been offline this long, so that a
+#: Music Assistant player that drops out for a moment does not.
+SPEAKER_GRACE_SECONDS = 600
 
 ISSUE_TYPES = (
     "missing_media",
@@ -21,6 +27,7 @@ SETUP_ISSUE_TYPES = (
     "delayed_approach_setup_required",
     "approach_sensor_problem",
     "door_sensor_problem",
+    "speakers_unavailable",
 )
 
 
@@ -28,8 +35,15 @@ async def async_sync_setup_issues(
     hass: Any,
     config: AnnouncementConfig,
     states: dict[str, str],
+    *,
+    speakers_down_since: dict[str, datetime] | None = None,
+    now: datetime | None = None,
 ) -> None:
-    """Synchronise actionable setup and sensor-health Repair issues."""
+    """Synchronise actionable setup, source and sensor-health Repair issues.
+
+    `speakers_down_since` maps each selected speaker that is offline (unavailable,
+    unknown or missing) to when it went offline.
+    """
 
     try:
         from homeassistant.helpers import issue_registry as ir
@@ -56,20 +70,66 @@ async def async_sync_setup_issues(
             states,
         ),
     }
-    for issue_type, problem in problems.items():
-        issue_id = f"setup_{issue_type}"
-        if not problem:
+    issues: dict[str, tuple[str, dict[str, str]] | None] = {
+        f"setup_{issue_type}": (issue_type, {"problem": problem}) if problem else None
+        for issue_type, problem in problems.items()
+    }
+    sourced = {event.id: event for event in event_sources(config)}
+    for event in config.events:
+        if event.id == EVENT_FRONT_DOOR_APPROACH:
+            continue
+        problem = (
+            source_problem(event.source_entity_id, states) if event.id in sourced else None
+        )
+        issues[f"setup_event_source_problem_{event.id}"] = (
+            ("event_source_problem", {"event_name": event.name, "problem": problem})
+            if problem
+            else None
+        )
+    offline = speakers_past_grace(speakers_down_since or {}, now or datetime.now(timezone.utc))
+    issues["setup_speakers_unavailable"] = (
+        (
+            "speakers_unavailable",
+            {"speakers": ", ".join(offline), "minutes": str(SPEAKER_GRACE_SECONDS // 60)},
+        )
+        if offline
+        else None
+    )
+    for issue_id, issue in issues.items():
+        if issue is None:
             ir.async_delete_issue(hass, DOMAIN, issue_id)
             continue
+        translation_key, placeholders = issue
         ir.async_create_issue(
             hass,
             DOMAIN,
             issue_id,
             is_fixable=False,
             severity=IssueSeverity.WARNING,
-            translation_key=issue_type,
-            translation_placeholders={"problem": problem},
+            translation_key=translation_key,
+            translation_placeholders=placeholders,
         )
+
+
+def speakers_past_grace(down_since: dict[str, datetime], now: datetime) -> list[str]:
+    """Selected speakers that have been offline for at least the grace period."""
+
+    return sorted(
+        entity_id
+        for entity_id, since in down_since.items()
+        if (now - since).total_seconds() >= SPEAKER_GRACE_SECONDS
+    )
+
+
+def next_speaker_check_seconds(down_since: dict[str, datetime], now: datetime) -> float | None:
+    """Seconds until the next offline speaker reaches the grace period, if any will."""
+
+    pending = [
+        SPEAKER_GRACE_SECONDS - (now - since).total_seconds()
+        for since in down_since.values()
+        if (now - since).total_seconds() < SPEAKER_GRACE_SECONDS
+    ]
+    return min(pending) if pending else None
 
 
 def _sensor_problem(entity_id: str | None, states: dict[str, str]) -> str | None:

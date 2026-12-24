@@ -189,7 +189,7 @@ def test_options_flow_does_not_assign_home_assistant_config_entry_property() -> 
 
     flow = FlowWithReadOnlyConfigEntry()
 
-    assert flow._config().to_dict()["version"] == 5
+    assert flow._config().to_dict()["version"] == 6
 
 
 def test_options_flow_media_step_persists_media_selector_paths() -> None:
@@ -789,3 +789,138 @@ def test_default_translated_labels_do_not_expose_raw_setup_keys() -> None:
     assert "Speakers (Music Assistant)" not in labels
     assert "Speakers (Compatible targets)" not in labels
     assert "Compatible announcement speakers" not in labels
+
+
+def test_event_form_persists_the_event_source() -> None:
+    config = AnnouncementConfig()
+    entry = SimpleNamespace(data={CONF_ACTIVE_CONFIG: config.to_dict()}, options={})
+    flow = make_options_flow(entry)
+    flow.hass = make_fake_hass([])
+
+    package = asyncio.run(
+        flow.async_step_event_front_door_package(
+            {
+                "enabled": True,
+                "default_voice_id": "samantha",
+                "common_trigger_sound": {},
+                "duplicate_window_seconds": 45,
+                "source_entity_id": "input_button.package_arrived",
+                # Event types apply to event entities only.
+                "source_event_types": ["ring"],
+            }
+        )
+    )
+    saved = {e["id"]: e for e in package["data"][CONF_ACTIVE_CONFIG]["events"]}
+    assert saved["front_door_package"]["source_entity_id"] == "input_button.package_arrived"
+    assert saved["front_door_package"]["source_event_types"] == []
+
+    entry.options = package["data"]
+    doorbell = asyncio.run(
+        flow.async_step_event_front_door_doorbell(
+            {
+                "enabled": True,
+                "default_voice_id": "samantha",
+                "common_trigger_sound": {},
+                "duplicate_window_seconds": 45,
+                "source_entity_id": "event.front_door_chime",
+                "source_event_types": ["ring"],
+            }
+        )
+    )
+    saved = {e["id"]: e for e in doorbell["data"][CONF_ACTIVE_CONFIG]["events"]}
+    assert saved["front_door_doorbell"]["source_entity_id"] == "event.front_door_chime"
+    assert saved["front_door_doorbell"]["source_event_types"] == ["ring"]
+    assert saved["front_door_package"]["source_entity_id"] == "input_button.package_arrived"
+
+
+def test_event_form_offers_no_source_for_approach() -> None:
+    entry = SimpleNamespace(data={CONF_ACTIVE_CONFIG: AnnouncementConfig().to_dict()}, options={})
+    flow = make_options_flow(entry)
+    flow.hass = make_fake_hass([])
+
+    approach = asyncio.run(flow.async_step_event_front_door_approach())
+    package = asyncio.run(flow.async_step_event_front_door_package())
+
+    assert "source_entity_id" not in [str(key) for key in approach["data_schema"].schema]
+    assert "source_entity_id" in [str(key) for key in package["data_schema"].schema]
+
+
+def test_review_names_each_event_source_and_its_problem() -> None:
+    from custom_components.house_chime.models import EventConfig
+
+    config = AnnouncementConfig(
+        events=[
+            EventConfig(id="front_door_package", name="Package", source_entity_id="input_button.gone"),
+            EventConfig(id="front_door_doorbell", name="Doorbell"),
+        ]
+    )
+    entry = SimpleNamespace(entry_id="entry-1", data={CONF_ACTIVE_CONFIG: config.to_dict()}, options={})
+    flow = make_options_flow(entry)
+    flow.hass = make_fake_hass([])
+    flow.hass.data = {}
+
+    summary = asyncio.run(flow.async_step_review())["description_placeholders"]["summary"]
+
+    assert "source input_button.gone (input_button.gone no longer exists)" in summary
+    assert "source: none; an automation must call Receive source event" in summary
+
+
+def test_event_form_lets_a_source_be_cleared() -> None:
+    """The form's schema must not refill a source the user emptied."""
+    from custom_components.house_chime.models import EventConfig
+
+    config = AnnouncementConfig(
+        events=[
+            EventConfig(
+                id="front_door_doorbell",
+                name="Doorbell",
+                source_entity_id="event.front_door_chime",
+                source_event_types=["ring"],
+            )
+        ]
+    )
+    entry = SimpleNamespace(data={CONF_ACTIVE_CONFIG: config.to_dict()}, options={})
+    flow = make_options_flow(entry)
+    flow.hass = make_fake_hass([])
+
+    form = asyncio.run(flow.async_step_event_front_door_doorbell())
+    submitted = form["data_schema"]({})
+
+    assert "source_entity_id" not in submitted
+    assert "source_event_types" not in submitted
+    saved = asyncio.run(flow.async_step_event_front_door_doorbell(submitted))
+    doorbell = saved["data"][CONF_ACTIVE_CONFIG]["events"][0]
+    assert doorbell["source_entity_id"] is None
+    assert doorbell["source_event_types"] == []
+
+
+def test_event_form_chooses_who_must_be_home_and_can_clear_it() -> None:
+    from custom_components.house_chime.models import EventConfig, PersonConfig
+
+    config = AnnouncementConfig(
+        people=[PersonConfig(id="alex", name="Alex", entity_id="person.alex")],
+        events=[
+            EventConfig(id="front_door_package", name="Package"),
+            # Someone chosen earlier who has since been removed from the household.
+            EventConfig(id="front_door_doorbell", name="Doorbell", only_when_home=["moved_out"]),
+        ],
+    )
+    entry = SimpleNamespace(entry_id="entry-1", data={CONF_ACTIVE_CONFIG: config.to_dict()}, options={})
+    flow = make_options_flow(entry)
+    flow.hass = make_fake_hass([])
+    flow.hass.data = {}
+
+    form = asyncio.run(flow.async_step_event_front_door_package())
+    saved = asyncio.run(
+        flow.async_step_event_front_door_package(form["data_schema"]({"only_when_home": ["alex"]}))
+    )
+    assert saved["data"][CONF_ACTIVE_CONFIG]["events"][0]["only_when_home"] == ["alex"]
+
+    entry.options = saved["data"]
+    summary = asyncio.run(flow.async_step_review())["description_placeholders"]["summary"]
+    assert "only when home: Alex" in summary
+    assert "only when home: someone no longer in the household" in summary
+
+    form = asyncio.run(flow.async_step_event_front_door_package())
+    cleared = asyncio.run(flow.async_step_event_front_door_package(form["data_schema"]({})))
+    assert cleared["data"][CONF_ACTIVE_CONFIG]["events"][0]["only_when_home"] == []

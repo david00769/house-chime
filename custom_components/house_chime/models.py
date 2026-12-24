@@ -144,6 +144,12 @@ class EventConfig:
     common_trigger_sound: str | None = None
     trigger_sound_by_context: dict[str, str] = field(default_factory=dict)
     duplicate_window_seconds: int = DEFAULT_DUPLICATE_WINDOW_SECONDS
+    # The entity House Chime listens to for this event (Package and Doorbell; sources.py).
+    source_entity_id: str | None = None
+    # For an event entity: only these event types deliver; empty means any.
+    source_event_types: list[str] = field(default_factory=list)
+    # Person ids: play only while one of them is home; empty means no such condition.
+    only_when_home: list[str] = field(default_factory=list)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "EventConfig":
@@ -158,6 +164,9 @@ class EventConfig:
             duplicate_window_seconds=int(
                 data.get("duplicate_window_seconds", DEFAULT_DUPLICATE_WINDOW_SECONDS)
             ),
+            source_entity_id=data.get("source_entity_id") or None,
+            source_event_types=[str(item) for item in data.get("source_event_types") or []],
+            only_when_home=[str(item) for item in data.get("only_when_home") or []],
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -170,6 +179,9 @@ class EventConfig:
             "common_trigger_sound": self.common_trigger_sound,
             "trigger_sound_by_context": dict(self.trigger_sound_by_context),
             "duplicate_window_seconds": self.duplicate_window_seconds,
+            "source_entity_id": self.source_entity_id,
+            "source_event_types": list(self.source_event_types),
+            "only_when_home": list(self.only_when_home),
         }
 
 
@@ -261,7 +273,7 @@ class ApproachDelayConfig:
 class AnnouncementConfig:
     """Durable operator-managed configuration."""
 
-    version: int = 5
+    version: int = 6
     people: list[PersonConfig] = field(default_factory=list)
     person_priority: list[str] = field(default_factory=list)
     default_context_id: str | None = None

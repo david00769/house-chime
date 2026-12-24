@@ -14,9 +14,11 @@ from custom_components.house_chime.models import (
     AnnouncementResolution,
     ApproachDelayConfig,
     DoorGuardConfig,
+    EventConfig,
     ResolverRuntime,
 )
 from custom_components.house_chime.resolver import evaluate_door_guard
+from conftest import FakeState, make_fake_hass
 
 # Every name, id and path in the fixture carries this mark.
 MARK = "zzprivate"
@@ -27,6 +29,20 @@ class DiagnosticsTest(unittest.IsolatedAsyncioTestCase):
         config = AnnouncementConfig(
             approach_delay=ApproachDelayConfig(f"binary_sensor.{MARK}_porch", 30),
             door_guard=DoorGuardConfig(f"binary_sensor.{MARK}_door", 180),
+            events=[
+                EventConfig(
+                    id="front_door_package",
+                    name=f"{MARK} package",
+                    source_entity_id=f"input_button.{MARK}_gone",
+                    only_when_home=[f"{MARK}_alex"],
+                ),
+                EventConfig(
+                    id="front_door_doorbell",
+                    name="Doorbell",
+                    source_entity_id=f"event.{MARK}_chime",
+                    source_event_types=[f"{MARK}_ring"],
+                ),
+            ],
         )
         missing: dict[str, str] = {}  # neither sensor exists, so both warnings are set
         door_warning = evaluate_door_guard(config, ResolverRuntime(states=missing))[2]
@@ -49,14 +65,15 @@ class DiagnosticsTest(unittest.IsolatedAsyncioTestCase):
             quiet_excluded_zone_entity_ids=[f"media_player.{MARK}_bedroom"],
             target_volume_levels={f"media_player.{MARK}_room": 0.5},
         )
-        hass = SimpleNamespace(data={DOMAIN: {"entry-1": {
+        hass = make_fake_hass([FakeState(f"event.{MARK}_chime", "2026-12-13T08:42:00+00:00")])
+        hass.data = {DOMAIN: {"entry-1": {
             "config": config,
             "last_resolution": resolution,
             "status": {
                 "approach_delay_warning": approach_warning,
                 "door_guard_warning": door_warning,
             },
-        }}})
+        }}}
 
         report = await async_get_config_entry_diagnostics(
             hass, SimpleNamespace(entry_id="entry-1")
@@ -69,3 +86,8 @@ class DiagnosticsTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(report["door_guard"]["warning"], "door_guard_sensor_missing")
         self.assertEqual(report["approach_delay"]["warning"], "approach_sensor_missing")
         self.assertTrue(report["approach_delay"]["configured"])
+        package = report["announcements"]["front_door_package"]
+        self.assertEqual(package["source_kind"], "input_button")
+        self.assertEqual(package["source_problem"], "missing")
+        self.assertEqual(package["only_when_home_count"], 1)
+        self.assertIsNone(report["announcements"]["front_door_doorbell"]["source_problem"])

@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
+from .const import EVENT_FRONT_DOOR_DOORBELL, EVENT_FRONT_DOOR_PACKAGE
 from .models import AnnouncementConfig, AnnouncementResolution
 from .resolver import resolve_household_presence
 
@@ -43,6 +44,28 @@ SENSOR_DESCRIPTIONS = (
     StatusEntityDescription("last_effective_volume", "Last effective announcement volume", "mdi:volume-medium"),
     StatusEntityDescription("last_media_path", "Last media path", "mdi:file-music"),
     StatusEntityDescription("last_failure_reason", "Last failure reason", "mdi:alert"),
+    StatusEntityDescription(
+        f"last_received_{EVENT_FRONT_DOOR_PACKAGE}",
+        "Package last received",
+        "mdi:package-variant-closed",
+    ),
+    StatusEntityDescription(
+        f"last_received_{EVENT_FRONT_DOOR_DOORBELL}",
+        "Doorbell last received",
+        "mdi:doorbell",
+    ),
+)
+
+#: When each event last reached House Chime, from its source or `ingest_event`.
+RECEIVED_EVENTS = (EVENT_FRONT_DOOR_PACKAGE, EVENT_FRONT_DOOR_DOORBELL)
+TIMESTAMP_KEYS = frozenset(
+    {"approach_suppression_until", "approach_wait_until"}
+    | {f"last_received_{event_id}" for event_id in RECEIVED_EVENTS}
+)
+#: Sensors that keep their last value across a Home Assistant restart.
+RESTORED_KEYS = frozenset(
+    {"last_resolved_event", "last_played_event", "last_failed_event", "last_failure_reason"}
+    | {f"last_received_{event_id}" for event_id in RECEIVED_EVENTS}
 )
 
 BINARY_SENSOR_DESCRIPTIONS = (
@@ -81,10 +104,7 @@ def status_native_value(key: str, value: Any) -> Any:
         return f"{round(value * 100)}%"
     if key == "last_failure_reason" and isinstance(value, str) and len(value) > 255:
         return f"{value.split(':', 1)[0]} (see details)"
-    if key in {"approach_suppression_until", "approach_wait_until"} and isinstance(
-        value,
-        str,
-    ):
+    if key in TIMESTAMP_KEYS and isinstance(value, str):
         try:
             return datetime.fromisoformat(value)
         except ValueError:
@@ -117,6 +137,7 @@ def friendly_reason(reason: str | None) -> str | None:
         "approach_sensor_unknown": "Person sensor state is unknown",
         "approach_delay_not_configured": "Delayed Approach is not configured",
         "all_present_people_muted": "Everyone home has muted announcements",
+        "required_person_not_home": "Nobody chosen for this announcement is home",
     }
     return labels.get(reason, reason.replace("_", " ").capitalize())
 
@@ -167,6 +188,7 @@ def initial_status(
         "quiet_mode_active": False,
         "last_resolution_valid": False,
         "last_resolution": None,
+        **{f"last_received_{event_id}": None for event_id in RECEIVED_EVENTS},
     }
     refresh_presence_status(status, config, states or {})
     return status
@@ -223,3 +245,40 @@ def record_resolution(
     elif outcome == "failed" or not resolution.ok:
         status["last_failed_event"] = resolution.event_id
         status["last_failure_reason"] = "; ".join(resolution.errors or resolution.warnings)
+
+
+def record_received(
+    status: dict[str, Any],
+    event_id: str,
+    *,
+    now: datetime | None = None,
+) -> None:
+    """Note that an event reached House Chime from its source or `ingest_event`."""
+
+    if event_id in RECEIVED_EVENTS:
+        status[f"last_received_{event_id}"] = (now or datetime.now(timezone.utc)).isoformat()
+
+
+def restore_status_value(
+    status: dict[str, Any],
+    key: str,
+    native_value: Any,
+    attributes: dict[str, Any] | None,
+) -> None:
+    """Seed one status value from its sensor's state before a restart.
+
+    Only while House Chime has recorded nothing for it this run; a later write, including
+    the None that clears a failure, then replaces it as usual. The failure reason is
+    restored from its raw code, not from the friendly text the sensor showed.
+    """
+
+    if key not in RESTORED_KEYS or status.get(key) is not None:
+        return
+    if key == "last_failure_reason":
+        value = (attributes or {}).get("reason_code")
+    elif isinstance(native_value, datetime):
+        value = native_value.isoformat()
+    else:
+        value = native_value
+    if value not in (None, "", "unknown", "unavailable"):
+        status[key] = value

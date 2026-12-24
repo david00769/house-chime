@@ -14,14 +14,34 @@ accident.
 
 | Household outcome | Required source signal | House Chime route | Timing |
 | --- | --- | --- | --- |
-| Package arrival | A package-delivered event | Source automation calls `house_chime.ingest_event` with `front_door_package` | Immediate; subject to its duplicate window |
-| Doorbell press | A doorbell-pressed event | Source automation calls `house_chime.ingest_event` with `front_door_doorbell` | Immediate; cancels and quiets Approach |
+| Package arrival | A package-delivered event | Choose its entity as the Package source in `Announcements -> Package`; or, with no source, an automation calls `house_chime.ingest_event` with `front_door_package` | Immediate; subject to its duplicate window |
+| Doorbell press | A doorbell-pressed event | Choose its entity as the Doorbell source in `Announcements -> Doorbell` (for an event entity, usually limited to `ring`); or, with no source, an automation calls `house_chime.ingest_event` with `front_door_doorbell` | Immediate; cancels and quiets Approach |
 | Visitor loitering | A dedicated binary sensor that is `on` for the whole time a person remains at the door | Select that sensor in `Rules & diagnostics -> Approach timing & suppression` | After the configured continuous-presence wait |
 | General motion | Motion, activity, sound, or zone movement | **No House Chime route** | Never announced |
 
 `motion`, `activity`, and `person` are different source semantics. Do not use a
 motion binary sensor as the Approach sensor, and do not map a generic motion
 event to `front_door_approach`.
+
+## One route per event
+
+Each event reaches House Chime one way. Package and Doorbell normally have a
+**source**: an event entity, a button or helper button, or a binary sensor or
+toggle helper that House Chime listens to itself (the
+[setup guide](install.md#connecting-events) says exactly which changes count).
+Because House Chime owns the source, it raises a Repair when that entity is
+deleted or becomes unavailable, rather than staying silent until the next
+delivery is missed.
+
+While an event has a source, `house_chime.ingest_event` refuses it with
+`event_source_configured:<entity>`. Turn off any older automation that passed the
+same event on; otherwise each delivery would be offered twice. With no source,
+an automation calling `house_chime.ingest_event` is the route, and House Chime
+cannot see whether that automation still works.
+
+What House Chime cannot see is anything upstream of the source. If a cloud
+service or another hub is meant to press or turn on that entity, the Repair
+covers the entity, not the other system; test that system end to end.
 
 ## One automatic Approach path
 
@@ -69,7 +89,7 @@ presence to House Chime.
 
 If a front-door platform provides only person events, leave automatic Approach
 disabled and leave the Approach sensor unselected. Continue to route Package
-and Doorbell events through `house_chime.ingest_event`; this preserves useful
+and Doorbell events through their sources (or `house_chime.ingest_event`); this preserves useful
 announcements without turning person or general-motion events into a false
 loitering claim. Keep any event bridge disabled rather than changing it into a
 fixed-duration presence helper.
@@ -87,7 +107,32 @@ the Google Home script editor but do not expose a persistent Home Assistant
 binary sensor. Treat that starter as an **event**, not as proof of loitering.
 Keep any bridge from that event disabled for House Chime automatic Approach.
 
-### Do not use a display-mediated Assistant command as a bridge
+### Package detection from Google Home
+
+Google / Nest cameras report package deliveries in Google Home, but the Nest
+integration in Home Assistant has no package event. The only route found from
+Google Home to Home Assistant for it is a Script Editor routine:
+
+1. In Home Assistant, create a helper **button** (`input_button`) with a short,
+   unique name, for example "Package Arrived", and expose it to Google Assistant
+   (through Home Assistant Cloud or your own Google Assistant setup). Google sees a
+   button as a scene.
+2. Choose that button as House Chime's Package source.
+3. In the Google Home Script Editor, start on your camera's
+   `device.event.PackageDelivered`, and as the action run
+   `assistant.command.OkGoogle` on a Google speaker or display with the command
+   `Activate Package Arrived`. Script Editor may not offer Home Assistant
+   entities as direct command targets, which is why the voice command is used.
+
+Know what this route is: a voice command that a speaker or display runs. If the
+Assistant cannot find the name (because the button was renamed, deleted, or not
+synced to Google), that device says so out loud, and nothing reaches Home
+Assistant. House Chime raises a Repair if the button disappears from Home
+Assistant, but it cannot see the routine in Google Home. After any change on
+either side, test the whole route: say the command to the same device, or wait
+for a real delivery, and check **Package last received**.
+
+### Do not use a display-mediated Assistant command as a person-event bridge
 
 The Google Home Script Editor action `assistant.command.OkGoogle` makes the
 selected speaker or display execute a spoken Assistant request. It is not a
@@ -132,8 +177,9 @@ supported integration publishes the five capabilities above.
 1. Inventory every front-door automation. Classify each trigger as package,
    doorbell, person presence, person event, or general motion.
 2. Remove any general-motion route to House Chime.
-3. Keep Package and Doorbell source automations and route them through
-   `house_chime.ingest_event` with their matching event IDs.
+3. Choose each Package and Doorbell source in House Chime and turn off any older
+   automation for the same event; or, with no source, keep its automation and
+   route it through `house_chime.ingest_event` with the matching event ID.
 4. For Approach, select exactly one dedicated, continuously true person sensor
    in `Rules & diagnostics -> Approach timing & suppression`; remove any
    automation that invokes a House Chime service from that sensor. If no such
@@ -151,6 +197,8 @@ supported integration publishes the five capabilities above.
 - General motion produces no House Chime activity or spoken announcement.
 - A package event produces one Package announcement according to its duplicate
   policy.
+- Deleting an event's source, or making it unavailable, raises a Repair naming
+  the event; restoring it clears the Repair.
 - A doorbell event produces one Doorbell announcement, cancels a pending
   Approach, and starts the configured quiet period.
 - A person who leaves before the wait expires produces no Approach
