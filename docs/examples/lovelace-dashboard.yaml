@@ -9,7 +9,7 @@ views:
         content: |
           Use this page to check readiness, confirm the current announcement level, run silent dry runs, and deliberately test announcements.
 
-          Household playback controls are exposed as one House Chime switch per configured Home Assistant person. Add those generated switches from the House Chime device page; this generic example deliberately contains no household entity IDs.
+          Household playback controls are exposed as one House Chime switch per configured Home Assistant person. Each speaker also has a volume and a switch per announcement. Add those generated controls from the House Chime device page; this generic example deliberately contains no household entity IDs.
 
       - type: entities
         title: Operator Status

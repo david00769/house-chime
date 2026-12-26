@@ -392,6 +392,90 @@ class ResolverTest(unittest.TestCase):
         package.only_when_home = ["moved_out"]
         self.assertEqual(outcome("front_door_package", alex="home"), quiet)
 
+    def test_an_event_leaves_out_the_speakers_it_skips(self) -> None:
+        config = sample_config()
+        config.quiet.enabled = False
+        config.zones = [
+            ZoneConfig("media_player.downstairs", "Downstairs", selected=True),
+            ZoneConfig("media_player.bedroom", "Bedroom", selected=True),
+        ]
+        package = next(event for event in config.events if event.id == "front_door_package")
+        package.skip_speakers = ["media_player.bedroom"]
+        for voice in config.voices:
+            voice.media_by_event = {event.id: "chime.mp3" for event in config.events}
+        states = {
+            "person.alex": "home",
+            "media_player.downstairs": "idle",
+            "media_player.bedroom": "idle",
+        }
+
+        def resolve(event_id: str):
+            return resolve_announcement(
+                config,
+                event_id,
+                ResolverRuntime(states=states),
+                now=datetime.fromisoformat("2026-05-15T14:00:00"),
+            )
+
+        self.assertEqual(
+            resolve("front_door_package").target_player_entity_ids, ["media_player.downstairs"]
+        )
+        # Only that event skips it.
+        self.assertEqual(
+            resolve("front_door_doorbell").target_player_entity_ids,
+            ["media_player.downstairs", "media_player.bedroom"],
+        )
+
+        # It never falls back to a skipped speaker.
+        states["media_player.downstairs"] = "unavailable"
+        offline = resolve("front_door_package")
+        self.assertEqual(offline.target_player_entity_ids, [])
+        self.assertIn("no_target_zones", offline.errors)
+
+        # Switched off everywhere is a choice, not a failure.
+        package.skip_speakers = ["media_player.bedroom", "media_player.downstairs"]
+        silent = resolve("front_door_package")
+        self.assertEqual(
+            (silent.ok, silent.suppressed, silent.suppression_reason),
+            (True, True, "skips_every_speaker"),
+        )
+
+    def test_a_speaker_back_under_a_new_id_keeps_its_settings(self) -> None:
+        config = sample_config()
+        config.zones = [
+            ZoneConfig("media_player.old", "Bedroom", selected=True, volume_multiplier=0.5),
+            ZoneConfig("media_player.hall", "Hall", selected=True),
+        ]
+        config.quiet.excluded_zone_entity_ids = ["media_player.old"]
+        for event in config.events:
+            event.skip_speakers = ["media_player.old"] if event.id == "front_door_package" else []
+        old, hall = config.zones
+        new = ZoneConfig("media_player.new", "Bedroom")
+        twin = ZoneConfig("media_player.twin", "Bedroom")
+
+        def after(*saves):
+            changed = AnnouncementConfig.from_dict(config.to_dict())
+            for available, selected in saves:
+                changed.choose_speakers(available, {zone.entity_id for zone in selected})
+            package = next(item for item in changed.events if item.id == "front_door_package")
+            volumes = {zone.entity_id: zone.volume_multiplier for zone in changed.zones}
+            return package.skip_speakers, changed.quiet.excluded_zone_entity_ids, volumes
+
+        moved = (["media_player.new"], ["media_player.new"])
+        kept = (["media_player.old"], ["media_player.old"])
+        *settings, volumes = after(([new, hall], [new, hall]))
+        self.assertEqual(tuple(settings), moved)
+        self.assertEqual(volumes, {"media_player.new": 0.5, "media_player.hall": 1.0})
+        # Also when it was dropped in one save and chosen in a later one.
+        *settings, volumes = after(([hall], [hall]), ([new, hall], [new, hall]))
+        self.assertEqual(tuple(settings), moved)
+        self.assertEqual(volumes["media_player.new"], 0.5)
+        # Not when the name matches two, or when the old one is still there.
+        *settings, volumes = after(([new, twin, hall], [new, twin, hall]))
+        self.assertEqual((tuple(settings), volumes["media_player.new"]), (kept, 1.0))
+        *settings, volumes = after(([old, new, hall], [new, hall]))
+        self.assertEqual((tuple(settings), volumes["media_player.new"]), (kept, 1.0))
+
     def test_quiet_window_reduces_volume_and_excludes_quiet_zone(self) -> None:
         config = sample_config()
         runtime = ResolverRuntime(

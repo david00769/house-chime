@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.9.0
+
+- **Controls for each speaker, for your dashboard.** The House Chime device has a volume for each
+  selected speaker, as a share of the volume for all speakers, and a switch for each announcement
+  on each speaker: for example a bedroom at 50%, with packages switched off there. The same
+  choices are in **Configure**, where an announcement has a new field, **Not on these speakers**.
+- **Speakers at different volumes start together.** Until now each volume level waited for the
+  one before it to finish.
+- **A speaker that returns under a new entity ID keeps its settings.** When it is selected and its
+  name matches exactly one speaker that is gone, it takes over that speaker's volume, bedtime rule
+  and announcement choices. Until now these were lost. Saving the bedtime form while a speaker is
+  offline no longer drops its rule.
+- Changing a dashboard control, including a person's playback switch, no longer reloads House
+  Chime, so it does not forget what it just played.
+- Going back to 0.8.1 loses the speakers an announcement skips: it would play on all of them.
+- An announcement stopped by the door is now stopped as a whole. The warning
+  `door_guard_partial_dispatch` is gone.
+- The README shows how to send House Chime's Repairs to your phone.
+
 ## 0.8.1
 
 - **A Repair when Google is not linked.** If an announcement's button or toggle is shared with

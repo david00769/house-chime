@@ -20,7 +20,7 @@
     },
     "no_target_zones": {
       "title": "No announcement zones are selected",
-      "description": "House Chime resolved `{event_id}`, but no playable target zones remained after selected-zone and quiet-zone rules were applied. Select at least one available playback zone in House Chime options. Error: `{error}`"
+      "description": "House Chime resolved `{event_id}`, but no playable target zones remained after the speaker choice, the speakers this announcement skips and the bedtime rules were applied. Check that at least one of the others is available. Error: `{error}`"
     },
     "missing_music_assistant_service": {
       "title": "Music Assistant announcement service is missing",
@@ -241,12 +241,14 @@
         "data": {
           "enabled": "Enable Approach",
           "only_when_home": "Only when one of these people is home",
+          "skip_speakers": "Not on these speakers",
           "default_voice_id": "Default voice",
           "common_trigger_sound": "Pre-sound",
           "duplicate_window_seconds": "Duplicate window"
         },
         "data_description": {
           "only_when_home": "Approach plays only while at least one of these people is home, whoever else is there. Leave empty for no such condition. Playback switches still apply.",
+          "skip_speakers": "Approach leaves these speakers out. Leave empty to play on every selected speaker. Bedtime rules still apply. The switches on the House Chime device change the same setting.",
           "duplicate_window_seconds": "Ignore repeated Approach detections for this many seconds."
         }
       },
@@ -256,6 +258,7 @@
         "data": {
           "enabled": "Enable Package",
           "only_when_home": "Only when one of these people is home",
+          "skip_speakers": "Not on these speakers",
           "default_voice_id": "Default voice",
           "common_trigger_sound": "Pre-sound",
           "duplicate_window_seconds": "Duplicate window",
@@ -264,6 +267,7 @@
         },
         "data_description": {
           "only_when_home": "Package plays only while at least one of these people is home, whoever else is there. Leave empty for no such condition. Playback switches still apply.",
+          "skip_speakers": "Package leaves these speakers out. Leave empty to play on every selected speaker. Bedtime rules still apply. The switches on the House Chime device change the same setting.",
           "duplicate_window_seconds": "Ignore repeated Package detections for this many seconds.",
           "source_entity_id": "The entity House Chime listens to for Package: an event entity, a button or helper button, or a binary sensor or toggle helper that turns on. House Chime raises a Repair if it disappears or becomes unavailable. Leave empty only if your own automation calls Receive source event instead.",
           "source_event_types": "For an event entity only: the event types that mean a package arrived (for example ring). Leave empty to count every event."
@@ -275,6 +279,7 @@
         "data": {
           "enabled": "Enable Doorbell",
           "only_when_home": "Only when one of these people is home",
+          "skip_speakers": "Not on these speakers",
           "default_voice_id": "Default voice",
           "common_trigger_sound": "Pre-sound",
           "duplicate_window_seconds": "Duplicate window",
@@ -283,6 +288,7 @@
         },
         "data_description": {
           "only_when_home": "Doorbell plays only while at least one of these people is home, whoever else is there. Leave empty for no such condition. Playback switches still apply.",
+          "skip_speakers": "Doorbell leaves these speakers out. Leave empty to play on every selected speaker. Bedtime rules still apply. The switches on the House Chime device change the same setting.",
           "duplicate_window_seconds": "Ignore repeated Doorbell events for this many seconds.",
           "source_entity_id": "The entity House Chime listens to for Doorbell: an event entity, a button or helper button, or a binary sensor or toggle helper that turns on. House Chime raises a Repair if it disappears or becomes unavailable. Leave empty only if your own automation calls Receive source event instead.",
           "source_event_types": "For an event entity only: the event types that mean the doorbell was pressed (for example ring). Leave empty to count every event."

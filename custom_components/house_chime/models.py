@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -150,6 +151,8 @@ class EventConfig:
     source_event_types: list[str] = field(default_factory=list)
     # Person ids: play only while one of them is home; empty means no such condition.
     only_when_home: list[str] = field(default_factory=list)
+    # Speaker entity ids this event leaves out; empty means it plays on every selected speaker.
+    skip_speakers: list[str] = field(default_factory=list)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "EventConfig":
@@ -167,6 +170,7 @@ class EventConfig:
             source_entity_id=data.get("source_entity_id") or None,
             source_event_types=[str(item) for item in data.get("source_event_types") or []],
             only_when_home=[str(item) for item in data.get("only_when_home") or []],
+            skip_speakers=[str(item) for item in data.get("skip_speakers") or []],
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -182,6 +186,7 @@ class EventConfig:
             "source_entity_id": self.source_entity_id,
             "source_event_types": list(self.source_event_types),
             "only_when_home": list(self.only_when_home),
+            "skip_speakers": list(self.skip_speakers),
         }
 
 
@@ -307,6 +312,62 @@ class AnnouncementConfig:
             door_guard=DoorGuardConfig.from_dict(data.get("door_guard")),
             normal_volume=float(data.get("normal_volume", DEFAULT_NORMAL_VOLUME)),
         )
+
+    def choose_speakers(self, available: Iterable[Any], selected: set[str]) -> None:
+        """Select `selected` among the `available` speakers (records with entity_id and name).
+
+        Music Assistant can bring a speaker back under a new entity id. A newly selected speaker
+        takes over the volume, bedtime rule and skipped announcements of a speaker that is gone,
+        when the name matches exactly one on each side. Until then, the settings of a speaker
+        that is gone are kept.
+        """
+        available = list(available)
+        present = {item.entity_id for item in available}
+        before = {zone.entity_id: zone for zone in self.zones}
+        gone = [zone for zone in self.zones if zone.entity_id not in present]
+        added = [
+            item
+            for item in available
+            if item.entity_id in selected
+            and not (item.entity_id in before and before[item.entity_id].selected)
+        ]
+        replaces: dict[str, ZoneConfig] = {}
+        for item in added:
+            old = [zone for zone in gone if zone.name and zone.name == item.name]
+            if len(old) == 1 and sum(other.name == item.name for other in added) == 1:
+                replaces[item.entity_id] = old[0]
+
+        zones = []
+        for item in available:
+            settings = replaces.get(item.entity_id) or before.get(item.entity_id)
+            settings = settings or ZoneConfig(item.entity_id)
+            zones.append(
+                ZoneConfig(
+                    entity_id=item.entity_id,
+                    name=item.name,
+                    selected=item.entity_id in selected,
+                    quiet_excluded=settings.quiet_excluded,
+                    volume_multiplier=settings.volume_multiplier,
+                )
+            )
+
+        new_ids = {old.entity_id: new for new, old in replaces.items()}
+        self.quiet.excluded_zone_entity_ids = [
+            new_ids.get(item, item) for item in self.quiet.excluded_zone_entity_ids
+        ]
+        for event in self.events:
+            event.skip_speakers = [new_ids.get(item, item) for item in event.skip_speakers]
+
+        named = {item for event in self.events for item in event.skip_speakers}
+        named.update(self.quiet.excluded_zone_entity_ids)
+        for zone in gone:
+            has_settings = (
+                zone.entity_id in named or zone.quiet_excluded or zone.volume_multiplier != 1.0
+            )
+            if has_settings and zone.entity_id not in new_ids:
+                zone.selected = False
+                zones.append(zone)
+        self.zones = zones
 
     def to_dict(self) -> dict[str, Any]:
         return {

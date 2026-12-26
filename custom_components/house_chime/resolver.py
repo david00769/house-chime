@@ -123,6 +123,13 @@ def resolve_announcement(
         resolution.suppression_reason = "required_person_not_home"
         return resolution
 
+    chosen_zones = [zone.entity_id for zone in config.zones if zone.selected]
+    selected_zones = [item for item in chosen_zones if item not in event.skip_speakers]
+    if chosen_zones and not selected_zones:
+        resolution.suppressed = True
+        resolution.suppression_reason = "skips_every_speaker"
+        return resolution
+
     # A shared speaker can only play once. If everyone present opts out, this
     # is an intentional suppression, not a failed announcement.
     if present_person_ids and not enabled_person_ids:
@@ -172,7 +179,6 @@ def resolve_announcement(
     if config.quiet.zone_start and config.quiet.zone_end:
         quiet_zone_active = _time_in_window(now.time(), config.quiet.zone_start, config.quiet.zone_end)
 
-    selected_zones = [zone.entity_id for zone in config.zones if zone.selected]
     excluded_zones = set(config.quiet.excluded_zone_entity_ids if quiet_zone_active else [])
     for zone in config.zones:
         if quiet_zone_active and zone.quiet_excluded:

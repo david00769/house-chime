@@ -16,7 +16,7 @@ CONF_MEDIA_EXISTS = "media_exists"
 CONF_EVENT_TYPE = "event_type"
 
 DEFAULT_NAME = "House Chime"
-PLATFORMS = ["sensor", "binary_sensor", "event", "switch"]
+PLATFORMS = ["sensor", "binary_sensor", "event", "number", "switch"]
 SIGNAL_STATUS_UPDATED = f"{DOMAIN}_status_updated"
 BUS_EVENT_STATUS_UPDATED = f"{DOMAIN}_status_updated"
 BUS_EVENT_ANNOUNCEMENT = f"{DOMAIN}_event"
@@ -46,6 +46,12 @@ DEFAULT_EVENTS = (
     EVENT_FRONT_DOOR_PACKAGE,
     EVENT_FRONT_DOOR_DOORBELL,
 )
+
+EVENT_LABELS = {
+    "front_door_approach": "Approach",
+    "front_door_package": "Package",
+    "front_door_doorbell": "Doorbell",
+}
 
 STATE_HOME = "home"
 STATE_UNAVAILABLE = "unavailable"

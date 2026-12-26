@@ -1,32 +1,13 @@
-"""Per-person playback controls for House Chime."""
+"""Switches: playback for each person, and announcements on each speaker."""
 
 from __future__ import annotations
 
 from typing import Any
 
-try:
-    from homeassistant.components.switch import SwitchEntity
-    from homeassistant.config_entries import ConfigEntry
-    from homeassistant.core import HomeAssistant, callback
-    from homeassistant.helpers.dispatcher import async_dispatcher_connect
-except (ModuleNotFoundError, ImportError):
-    ConfigEntry = Any
-    HomeAssistant = Any
-
-    class SwitchEntity:
-        """Fallback base for local tests without Home Assistant installed."""
-
-        def async_write_ha_state(self) -> None:
-            return None
-
-        def async_on_remove(self, remove_callback):
-            self._remove_callback = remove_callback
-
-    def callback(func):
-        return func
-
-    def async_dispatcher_connect(*args: Any, **kwargs: Any):
-        return lambda: None
+from homeassistant.components.switch import SwitchEntity
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import (
     CONF_PERSON_ID,
@@ -35,17 +16,19 @@ from .const import (
     SIGNAL_STATUS_UPDATED,
 )
 from .models import PersonConfig
+from .speaker_controls import speaker_switches
 
 SERVICE_SET_PERSON_PLAYBACK = "set_person_playback"
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities) -> None:
-    """Expose one preference switch for each configured household person."""
+    """Expose a switch for each person, and for each announcement on each speaker."""
 
     config = hass.data[DOMAIN][entry.entry_id]["config"]
     async_add_entities(
         HouseChimePersonPlaybackSwitch(hass, entry, person) for person in config.people
     )
+    async_add_entities(speaker_switches(hass, entry))
 
 
 class HouseChimePersonPlaybackSwitch(SwitchEntity):

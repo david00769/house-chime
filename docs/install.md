@@ -41,6 +41,9 @@ means "do not play because of this person". In practice:
   is. The reason recorded is `required_person_not_home`. The playback switches above
   still apply.
 
+- To leave speakers out of one announcement, see
+  [Different speakers for one announcement](#different-speakers-for-one-announcement).
+
 **People home**, **Enabled listeners home** and **Muted listeners home** update
 whenever one of these people, or a device tracker you added for them under
 **Playback preferences**, changes state. To make them agree with the rest of your
@@ -111,6 +114,36 @@ otherwise the saved list is left as it was.
 announcement used: quiet hours, unavailable speakers and the checks can narrow
 that. The last-resolution details on the House Chime device show what a
 particular announcement did.
+
+### Different speakers for one announcement
+
+The House Chime device has two kinds of control for each selected speaker. Add them to any
+dashboard, for example in an Entities card:
+
+- **Volume**, named after the speaker, such as **Bedroom volume**: this speaker's share of the volume for all speakers. At 50%, a daytime
+  volume of 80% becomes 40% there. Bedtime volume is reduced in the same way.
+- **Announcement switches**, such as **Package on Bedroom**, one for each announcement that is
+  enabled: switch it off to leave this speaker out of that announcement.
+
+The same settings are under **Configure**, in **Playback** and in each announcement's **Not on
+these speakers**. A new speaker plays every announcement until you switch one off.
+
+- An announcement never moves to a speaker you switched off. If the others cannot play, it fails
+  with `no_target_zones` and a Repair. If it is switched off on every speaker it stays quiet, with
+  the reason `skips_every_speaker`.
+- A speaker here is a Music Assistant player. If one player feeds several rooms, as an amplifier
+  input can, those rooms are in or out together. Select the rooms' own players, where there are
+  any, to treat them separately.
+- Speakers start together, but separate players are not kept in step with each other as a
+  Music Assistant group is.
+- When a speaker returns under a new entity ID and you, or the blueprint, select it, it takes over
+  the volume, bedtime rule and announcement choices of the speaker that is gone, provided the name
+  matches exactly one. Its dashboard controls keep their entity IDs, unless you renamed them. If
+  the name changed too, check its switches: it starts with every announcement on.
+
+Music Assistant has its own announcement limits for each player (**Announcement volume**, with a
+minimum and a maximum) and applies them after House Chime. With a maximum of 75%, a volume of 80%
+plays at 75%, and a speaker at half of 80% plays at 40%.
 
 ### Volume during an announcement
 
@@ -193,10 +226,8 @@ restart, an open door starts a new quiet time and a closed door starts none. If
 the door sensor is missing, `unknown` or `unavailable`, Approach is allowed and a
 configuration warning is shown; a quiet time already running stays in force.
 
-If more than one speaker group is due to play, House Chime checks these rules
-again before each one. If nothing has played yet, the announcement counts as
-held back on purpose; if one group has already played, the rest are cancelled
-and a warning records that it was only partly played.
+House Chime checks these rules once more just before it plays. An announcement
+stopped there counts as held back on purpose.
 
 The House Chime device shows **Approach waiting**, **Approach wait until**,
 **Approach suppression active** and **Approach suppression until**, for

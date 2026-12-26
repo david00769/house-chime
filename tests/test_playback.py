@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import sys
 from datetime import timedelta
 from types import ModuleType
@@ -139,7 +140,6 @@ class PlaybackTest(unittest.IsolatedAsyncioTestCase):
             "source_restore_unsupported:media_player.great_room",
             result.warnings,
         )
-        self.assertEqual(result.dispatched_group_count, 1)
 
     async def test_playback_passes_trigger_sound_as_pre_announce(self) -> None:
         hass = FakeHass()
@@ -200,40 +200,39 @@ class PlaybackTest(unittest.IsolatedAsyncioTestCase):
             should_cancel=lambda: ("front_door_open", None),
         )
 
-        self.assertEqual(result.dispatched_group_count, 0)
         self.assertEqual(result.cancelled_reason, "front_door_open")
         self.assertEqual(
             [call for call in hass.services.calls if call[0] == "music_assistant"],
             [],
         )
 
-    async def test_playback_stops_remaining_groups_after_partial_dispatch(self) -> None:
+    async def test_speakers_at_different_levels_start_together(self) -> None:
         hass = FakeHass()
         resolution = AnnouncementResolution(
-            event_id="front_door_approach",
+            event_id="front_door_doorbell",
             ok=True,
-            media_path="media-source://media_source/local/announcements/front-door.mp3",
+            media_path="media-source://media_source/local/announcements/voice.mp3",
             target_player_entity_ids=["media_player.great_room", "media_player.bedroom"],
             volume_level=0.8,
-            target_volume_levels={
-                "media_player.great_room": 0.8,
-                "media_player.bedroom": 0.4,
-            },
+            target_volume_levels={"media_player.great_room": 0.8, "media_player.bedroom": 0.4},
         )
-        checks = iter([(None, None), ("recent_front_door_activity", "2026-08-01T00:00:00+00:00")])
+        both_playing = asyncio.Event()
+        playing = []
+        record = hass.services.async_call
 
-        result = await play_music_assistant_announcement(
-            hass,
-            resolution,
-            should_cancel=lambda: next(checks),
-        )
+        async def play_until_both_play(domain, service, data, blocking=False, target=None):
+            await record(domain, service, data, blocking, target)
+            if domain == "music_assistant":
+                playing.append(target["entity_id"])
+                if len(playing) == 2:
+                    both_playing.set()
+                await both_playing.wait()
 
-        self.assertEqual(result.dispatched_group_count, 1)
-        self.assertEqual(result.cancelled_reason, "recent_front_door_activity")
-        self.assertEqual(
-            len([call for call in hass.services.calls if call[0] == "music_assistant"]),
-            1,
-        )
+        hass.services.async_call = play_until_both_play
+
+        await play_music_assistant_announcement(hass, resolution, timeout_s=2)
+
+        self.assertEqual(len(playing), 2)
 
     async def test_local_media_is_played_from_its_signed_url(self) -> None:
         async def signed(hass, path: str) -> str:

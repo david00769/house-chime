@@ -19,6 +19,7 @@ from .const import (
     DEFAULT_NAME,
     DOMAIN,
     EVENT_FRONT_DOOR_APPROACH,
+    EVENT_LABELS,
 )
 from .discovery import (
     discover_device_trackers,
@@ -41,12 +42,6 @@ from .sources import SOURCE_DOMAINS, source_problem
 from .storage import migrate_config_dict
 
 NONE_VALUE = "__none__"
-
-EVENT_LABELS = {
-    "front_door_approach": "Approach",
-    "front_door_package": "Package",
-    "front_door_doorbell": "Doorbell",
-}
 
 SETUP_MENU_OPTIONS = [
     "household",
@@ -387,26 +382,10 @@ class HouseChimeOptionsFlow(config_entries.OptionsFlow):
             if zone.selected and zone.entity_id in selectable_zone_ids
         ]
         zone_options = _options(selectable_zones, include_entity_id=True)
-        zones_by_entity = {zone.entity_id: zone for zone in config.zones}
 
         if user_input is not None:
             selected = set(user_input.get("selected_zones", [])) & selectable_zone_ids
-            config.zones = [
-                ZoneConfig(
-                    entity_id=item.entity_id,
-                    name=item.name,
-                    selected=item.entity_id in selected,
-                    quiet_excluded=zones_by_entity.get(
-                        item.entity_id,
-                        ZoneConfig(item.entity_id),
-                    ).quiet_excluded,
-                    volume_multiplier=zones_by_entity.get(
-                        item.entity_id,
-                        ZoneConfig(item.entity_id),
-                    ).volume_multiplier,
-                )
-                for item in selectable_zones
-            ]
+            config.choose_speakers(selectable_zones, selected)
             return self._save(config)
 
         return self.async_show_form(
@@ -547,9 +526,17 @@ class HouseChimeOptionsFlow(config_entries.OptionsFlow):
                 end=user_input["end"],
                 volume_multiplier=float(user_input["volume_multiplier"]),
                 excluded_zone_entity_ids=[
-                    entity_id
-                    for entity_id in user_input.get("quiet_excluded_zones", [])
-                    if entity_id in selectable_zone_ids
+                    *(
+                        entity_id
+                        for entity_id in user_input.get("quiet_excluded_zones", [])
+                        if entity_id in selectable_zone_ids
+                    ),
+                    # The form cannot show a speaker that is offline, so its rule is kept.
+                    *(
+                        entity_id
+                        for entity_id in quiet.excluded_zone_entity_ids
+                        if entity_id not in selectable_zone_ids
+                    ),
                 ],
                 zone_start=user_input.get("zone_start") or None,
                 zone_end=user_input.get("zone_end") or None,
@@ -644,6 +631,7 @@ class HouseChimeOptionsFlow(config_entries.OptionsFlow):
                         )
                     ),
                     only_when_home=_list_value(user_input.get("only_when_home")),
+                    skip_speakers=_list_value(user_input.get("skip_speakers")),
                     **_source_fields(event_id, user_input),
                 )
                 if existing.id == event_id
@@ -700,6 +688,28 @@ class HouseChimeOptionsFlow(config_entries.OptionsFlow):
                 )
             ] = selector.SelectSelector(
                 selector.SelectSelectorConfig(options=people_options, multiple=True)
+            )
+        speaker_options = [
+            selector.SelectOptionDict(
+                value=zone.entity_id, label=f"{zone.name or zone.entity_id} ({zone.entity_id})"
+            )
+            for zone in config.zones
+            if zone.selected
+        ]
+        offered = {option["value"] for option in speaker_options}
+        speaker_options += [
+            selector.SelectOptionDict(value=item, label=f"{item} (no longer selected)")
+            for item in event.skip_speakers
+            if item not in offered
+        ]
+        if speaker_options:
+            fields[
+                vol.Optional(
+                    "skip_speakers",
+                    description={"suggested_value": list(event.skip_speakers)},
+                )
+            ] = selector.SelectSelector(
+                selector.SelectSelectorConfig(options=speaker_options, multiple=True)
             )
         if event_id != EVENT_FRONT_DOOR_APPROACH:
             fields.update(_source_schema(event, self.hass.states.async_all()))
@@ -890,6 +900,7 @@ class HouseChimeOptionsFlow(config_entries.OptionsFlow):
             summaries.append(
                 f"{_event_label(event_id)}: {status} ({detail})"
                 + _only_when_home_summary(config, event_id)
+                + _skip_speakers_summary(config, event_id)
                 + _source_summary(config, event_id, states)
             )
         services = getattr(self.hass, "services", None)
@@ -1203,6 +1214,17 @@ def _only_when_home_summary(config: AnnouncementConfig, event_id: str) -> str:
         if person.in_scope and person.id in event.only_when_home
     ]
     return f"; only when home: {', '.join(names) or 'someone no longer in the household'}"
+
+
+def _skip_speakers_summary(config: AnnouncementConfig, event_id: str) -> str:
+    """Which speakers an event leaves out, for Review."""
+
+    event = next((item for item in config.events if item.id == event_id), None)
+    if event is None or not event.skip_speakers:
+        return ""
+    names = {zone.entity_id: zone.name or zone.entity_id for zone in config.zones if zone.selected}
+    chosen = [names.get(item, f"{item} (no longer selected)") for item in event.skip_speakers]
+    return f"; not on: {', '.join(chosen)}"
 
 
 def _source_summary(config: AnnouncementConfig, event_id: str, states: dict[str, str]) -> str:

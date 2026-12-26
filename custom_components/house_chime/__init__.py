@@ -64,7 +64,6 @@ from .models import (
     AnnouncementConfig,
     AnnouncementResolution,
     ResolverRuntime,
-    ZoneConfig,
 )
 from .playback import PlaybackMediaError, play_music_assistant_announcement
 from .pending_policy import approach_pending_policy, interaction_suppression_deadline
@@ -86,7 +85,7 @@ from .status import (
     record_resolution,
     refresh_presence_status,
 )
-from .storage import migrate_config_dict
+from .storage import migrate_config_dict, persist_config
 
 # Longest one announcement may take, checks and playback together. Plays are one at a time, so
 # without a limit a Music Assistant call that never returns would silence every later one.
@@ -263,8 +262,15 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Reload the integration after options change."""
+    """Reload after a settings change, unless the running settings already include it.
 
+    A dashboard control changes the running settings and then saves them. A reload there would
+    forget the duplicate window, the door's quiet time and a running Approach wait.
+    """
+
+    data = hass.data.get(DOMAIN, {}).get(entry.entry_id)
+    if data and data["config"].to_dict() == entry.options.get(CONF_ACTIVE_CONFIG):
+        return
     await hass.config_entries.async_reload(entry.entry_id)
 
 
@@ -418,19 +424,15 @@ def _register_services(hass: HomeAssistant) -> None:
         if playback_result.cancelled_reason:
             resolution.suppression_reason = playback_result.cancelled_reason
             resolution.suppression_until = playback_result.suppression_until
-            if playback_result.dispatched_group_count == 0:
-                resolution.suppressed = True
-                _record_and_publish_status(hass, data, resolution, outcome="suppressed")
-                fire_announcement_event(
-                    hass,
-                    ANNOUNCEMENT_EVENT_SUPPRESSED,
-                    resolution,
-                    source="play",
-                )
-                return resolution.to_dict()
-            resolution.warnings.append(
-                f"door_guard_partial_dispatch:{playback_result.dispatched_group_count}"
+            resolution.suppressed = True
+            _record_and_publish_status(hass, data, resolution, outcome="suppressed")
+            fire_announcement_event(
+                hass,
+                ANNOUNCEMENT_EVENT_SUPPRESSED,
+                resolution,
+                source="play",
             )
+            return resolution.to_dict()
         data["last_triggered_by_event"][resolution.event_id] = dt_util.utcnow().isoformat()
         _record_and_publish_status(hass, data, resolution, outcome="played")
         fire_announcement_event(
@@ -1284,30 +1286,15 @@ def _set_selected_speakers(
             "available_target_entity_ids": list(selectable_by_entity),
         }
 
-    current_zones_by_entity = {zone.entity_id: zone for zone in config.zones}
-    selected = set(requested)
-    config.zones = [
-        ZoneConfig(
-            entity_id=record.entity_id,
-            name=record.name,
-            selected=record.entity_id in selected,
-            quiet_excluded=current_zones_by_entity.get(
-                record.entity_id,
-                ZoneConfig(record.entity_id),
-            ).quiet_excluded,
-            volume_multiplier=current_zones_by_entity.get(
-                record.entity_id,
-                ZoneConfig(record.entity_id),
-            ).volume_multiplier,
-        )
-        for record in selectable_zones
-    ]
+    # On a copy, so that saving it reloads House Chime: each speaker has its own controls.
+    config = AnnouncementConfig.from_dict(config.to_dict())
+    config.choose_speakers(selectable_zones, set(requested))
     selected_target_zones = [
         zone.entity_id for zone in config.zones if zone.selected
     ]
     data["status"]["selected_target_zones"] = selected_target_zones
     data["status"]["last_failure_reason"] = None
-    _persist_entry_config(hass, data, config)
+    persist_config(hass, data["entry"], config)
     return {
         "ok": True,
         "selected_target_zones": selected_target_zones,
@@ -1333,7 +1320,7 @@ def _set_playback_routes(
         }
 
     config.playback_routes = routes
-    _persist_entry_config(hass, data, config)
+    persist_config(hass, data["entry"], config)
     return {
         "ok": True,
         "playback_routes": [route.to_dict() for route in config.playback_routes],
@@ -1356,27 +1343,12 @@ def _set_person_playback(
             "errors": [f"unknown_person:{person_id}"],
         }
     person.playback_enabled_when_home = bool(playback_enabled)
-    _persist_entry_config(hass, data, config)
+    persist_config(hass, data["entry"], config)
     return {
         "ok": True,
         "person_id": person.id,
         "playback_enabled": person.playback_enabled_when_home,
     }
-
-
-def _persist_entry_config(
-    hass: HomeAssistant,
-    data: dict[str, Any],
-    config: AnnouncementConfig,
-) -> None:
-    """Persist changed House Chime config through the config-entry API."""
-
-    entry = data.get("entry")
-    if entry is None:
-        return
-    options = dict(getattr(entry, "options", {}) or {})
-    options[CONF_ACTIVE_CONFIG] = config.to_dict()
-    hass.config_entries.async_update_entry(entry, options=options)
 
 
 def _entry_id_for_data(hass: HomeAssistant, entry_data: dict[str, Any]) -> str | None:

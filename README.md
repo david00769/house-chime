@@ -26,6 +26,10 @@ announcements on may work, but have not been tested (see
   If everyone at home has playback off, it stays quiet on purpose and says so.
 - **Volume and quiet hours.** A daytime volume, per-speaker volumes, and bedtime
   hours in which announcements are quieter or skip chosen speakers.
+- **Choices per announcement.** Each one can leave out certain speakers, for example no
+  packages in a bedroom, and can wait for certain people to be home.
+- **Dashboard controls.** Every speaker has its own volume and a switch for each
+  announcement, ready to put on a dashboard.
 - **Approach, with care.** Approach announces someone who has *stayed* at the
   door, using a presence sensor that is on for as long as they are there. It
   waits a set time first, and cancels if they leave, the door opens or the
@@ -43,7 +47,7 @@ announcements on may work, but have not been tested (see
 ## Requirements
 
 - Home Assistant, with [HACS](https://hacs.xyz) to install House Chime. It needs
-  2026.2 or later and is in daily use on 2026.11.
+  2026.2 or later and is in daily use on 2026.12.
 - [Music Assistant](https://www.music-assistant.io) and its Home Assistant
   integration, with the speakers you want to use.
 - Audio files for the announcements, in Home Assistant's media library.
@@ -63,8 +67,9 @@ sections:
 - **Household:** the people in the house, their presence, priority and fallback,
   and each person's playback preferences.
 - **Announcements:** for Approach, Package and Doorbell, whether each is on, its
-  recording, the sound before it, and its duplicate window. Package and Doorbell
-  also take the **source** House Chime listens to.
+  recording, the sound before it, its duplicate window, and which people must be
+  home and which speakers it leaves out. Package and Doorbell also take the **source**
+  House Chime listens to.
 - **Playback:** the speakers, the daytime volume, per-speaker volumes, and
   bedtime behaviour.
 - **Rules & diagnostics:** Approach timing, the quiet time after the door opens
@@ -169,12 +174,48 @@ of the system's own integration, such as one of its zones. To install it, import
 the blueprint from its GitHub URL in **Settings > Automations & scenes >
 Blueprints**, then create an automation from it.
 
+## Getting Repairs on your phone
+
+House Chime reports problems as Home Assistant Repairs, which are easy to miss. This
+automation also sends each new one to your phone, and takes the notification back when
+the problem clears:
+
+```yaml
+alias: House Chime repairs
+mode: queued
+triggers:
+  - trigger: event
+    event_type: repairs_issue_registry_updated
+    event_data:
+      domain: house_chime
+conditions:
+  - condition: template
+    value_template: "{{ trigger.event.data.action in ['create', 'remove'] }}"
+actions:
+  - action: notify.mobile_app_your_phone
+    data:
+      title: House Chime needs attention
+      message: >-
+        {{ 'clear_notification' if trigger.event.data.action == 'remove'
+           else 'Open Settings > Repairs in Home Assistant to see what is wrong.' }}
+      data:
+        tag: "house-chime-{{ trigger.event.data.issue_id }}"
+        url: /config/repairs
+```
+
+Each problem is normally sent once. A speaker that is still offline after a restart, or after
+you save House Chime's settings, can be sent again 10 minutes later.
+
+The Google Repair can come late: Home Assistant may not notice a lost link until it next
+syncs with Google, at a restart or when the shared entities change.
+
 ## When an announcement does not play
 
 1. Look at the **Last failure reason** entity on the House Chime device, and at
    **Settings > Repairs**. An unreachable audio file, a missing or unsuitable
    speaker, a speaker offline for 10 minutes, an event source that is gone or
-   unavailable, and a missing Music Assistant are all reported there. If nothing
+   unavailable, a Google account that is not linked, and a missing Music Assistant are
+   all reported there. If nothing
    played and there is no Repair, check **Package last received** or **Doorbell
    last received**: if it did not change, the event never reached House Chime.
 2. If a speaker is missing, choose it again in **Configure > Playback >

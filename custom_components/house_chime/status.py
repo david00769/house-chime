@@ -138,6 +138,7 @@ def friendly_reason(reason: str | None) -> str | None:
         "approach_delay_not_configured": "Delayed Approach is not configured",
         "all_present_people_muted": "Everyone home has muted announcements",
         "required_person_not_home": "Nobody chosen for this announcement is home",
+        "skips_every_speaker": "This announcement is switched off on every speaker",
     }
     return labels.get(reason, reason.replace("_", " ").capitalize())
 

@@ -44,6 +44,7 @@ def _announcement(event: Any, states: dict[str, str], status: dict[str, Any]) ->
     return {
         "enabled": event.enabled,
         "only_when_home_count": len(event.only_when_home),
+        "skip_speakers_count": len(event.skip_speakers),
         "source_kind": source.split(".", 1)[0] if source else None,
         "source_event_types_count": len(event.source_event_types),
         "source_problem": (states.get(source) or "missing") if problem else None,

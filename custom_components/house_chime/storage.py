@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from .const import DEFAULT_EVENTS, DEFAULT_VOICES
+from .const import CONF_ACTIVE_CONFIG, DEFAULT_EVENTS, DEFAULT_VOICES
+from .models import AnnouncementConfig
 
 CURRENT_CONFIG_VERSION = 6
 
@@ -170,3 +171,13 @@ def migrate_config_dict(data: dict[str, Any] | None) -> tuple[dict[str, Any], bo
         config["door_guard"] = normalised_door_guard
         changed = True
     return config, changed
+
+
+def persist_config(hass: Any, entry: Any, config: AnnouncementConfig) -> None:
+    """Save changed settings. House Chime reloads if they differ from the running ones."""
+
+    if entry is None:
+        return
+    options = dict(getattr(entry, "options", {}) or {})
+    options[CONF_ACTIVE_CONFIG] = config.to_dict()
+    hass.config_entries.async_update_entry(entry, options=options)

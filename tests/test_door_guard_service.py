@@ -11,8 +11,6 @@ from custom_components.house_chime import (
     _start_approach_wait,
 )
 from custom_components.house_chime.const import (
-    ANNOUNCEMENT_EVENT_PLAYED,
-    BUS_EVENT_ANNOUNCEMENT,
     CONF_EVENT_ID,
     DOMAIN,
     EVENT_FRONT_DOOR_DOORBELL,
@@ -190,7 +188,7 @@ class DoorGuardServiceTest(unittest.IsolatedAsyncioTestCase):
             ),
             patch(
                 "custom_components.house_chime.play_music_assistant_announcement",
-                new=AsyncMock(return_value=PlaybackResult(dispatched_group_count=1)),
+                new=AsyncMock(return_value=PlaybackResult()),
             ),
         ):
             package = await hass.services.handlers[(DOMAIN, SERVICE_INGEST)](
@@ -232,53 +230,3 @@ class DoorGuardServiceTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["suppression_reason"], "front_door_open")
         self.assertEqual(hass.services.calls, [])
         self.assertEqual(data["last_triggered_by_event"], {})
-
-    async def test_partial_group_dispatch_is_recorded_as_played_with_warning(
-        self,
-    ) -> None:
-        config = AnnouncementConfig()
-        hass, data = fake_hass(config, [])
-        resolution = AnnouncementResolution(
-            event_id="front_door_approach",
-            ok=True,
-            media_path="media-source://media_source/local/announcements/approach.mp3",
-            target_player_entity_ids=["media_player.first", "media_player.second"],
-        )
-
-        with (
-            patch(
-                "custom_components.house_chime._resolve_from_service_call",
-                new=AsyncMock(return_value=resolution),
-            ),
-            patch(
-                "custom_components.house_chime.play_music_assistant_announcement",
-                new=AsyncMock(
-                    return_value=PlaybackResult(
-                        dispatched_group_count=1,
-                        cancelled_reason="recent_front_door_activity",
-                        suppression_until="2026-08-01T00:03:00+00:00",
-                    )
-                ),
-            ),
-        ):
-            result = await hass.services.handlers[(DOMAIN, SERVICE_PLAY)](
-                SimpleNamespace(data={CONF_EVENT_ID: "front_door_approach"})
-            )
-
-        self.assertFalse(result["suppressed"])
-        self.assertEqual(
-            result["suppression_reason"],
-            "recent_front_door_activity",
-        )
-        self.assertEqual(
-            result["warnings"],
-            ["door_guard_partial_dispatch:1"],
-        )
-        self.assertIn("front_door_approach", data["last_triggered_by_event"])
-        self.assertTrue(
-            any(
-                event_type == BUS_EVENT_ANNOUNCEMENT
-                and event_data["type"] == ANNOUNCEMENT_EVENT_PLAYED
-                for event_type, event_data in hass.bus.events
-            )
-        )

@@ -931,3 +931,50 @@ def test_event_form_chooses_who_must_be_home_and_can_clear_it() -> None:
     form = asyncio.run(flow.async_step_event_front_door_package())
     cleared = asyncio.run(flow.async_step_event_front_door_package(form["data_schema"]({})))
     assert cleared["data"][CONF_ACTIVE_CONFIG]["events"][0]["only_when_home"] == []
+
+
+def test_event_form_chooses_speakers_to_skip_and_can_clear_them() -> None:
+    from custom_components.house_chime.models import EventConfig, ZoneConfig
+
+    config = AnnouncementConfig(
+        zones=[
+            ZoneConfig("media_player.downstairs", "Downstairs", selected=True),
+            ZoneConfig("media_player.bedrooms", "Bedrooms", selected=True),
+            ZoneConfig("media_player.garage", "Garage"),
+        ],
+        events=[
+            EventConfig(id="front_door_package", name="Package"),
+            EventConfig(
+                id="front_door_doorbell", name="Doorbell", skip_speakers=["media_player.gone"]
+            ),
+        ],
+    )
+    entry = SimpleNamespace(entry_id="entry-1", data={CONF_ACTIVE_CONFIG: config.to_dict()}, options={})
+    flow = make_options_flow(entry)
+    flow.hass = make_fake_hass([])
+    flow.hass.data = {}
+
+    def offered(form) -> list[str]:
+        key = next(item for item in form["data_schema"].schema if str(item) == "skip_speakers")
+        return [option["value"] for option in form["data_schema"].schema[key].config.kwargs["options"]]
+
+    form = asyncio.run(flow.async_step_event_front_door_package())
+    assert offered(form) == ["media_player.downstairs", "media_player.bedrooms"]
+    saved = asyncio.run(
+        flow.async_step_event_front_door_package(
+            form["data_schema"]({"skip_speakers": ["media_player.downstairs"]})
+        )
+    )
+    package = saved["data"][CONF_ACTIVE_CONFIG]["events"][0]
+    assert package["skip_speakers"] == ["media_player.downstairs"]
+
+    entry.options = saved["data"]
+    summary = asyncio.run(flow.async_step_review())["description_placeholders"]["summary"]
+    assert "not on: Downstairs" in summary
+    assert "not on: media_player.gone (no longer selected)" in summary
+    # A chosen speaker that is no longer selected stays offered, so another edit keeps it.
+    assert "media_player.gone" in offered(asyncio.run(flow.async_step_event_front_door_doorbell()))
+
+    form = asyncio.run(flow.async_step_event_front_door_package())
+    cleared = asyncio.run(flow.async_step_event_front_door_package(form["data_schema"]({})))
+    assert cleared["data"][CONF_ACTIVE_CONFIG]["events"][0]["skip_speakers"] == []
