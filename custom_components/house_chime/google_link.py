@@ -25,7 +25,7 @@ CLOUD_GOOGLE_ASSISTANT = "cloud.google_assistant"
 def sources_google_cannot_reach(hass: HomeAssistant, entity_ids: list[str]) -> set[str]:
     """The given entities that are shared with Google while no Google account is linked.
 
-    Silent when Home Assistant Cloud is absent, signed out or has Google turned off: the
+    Silent when Home Assistant Cloud (now called Link) is absent, signed out or has Google turned off: the
     entity may then be shared some other way.
     """
 

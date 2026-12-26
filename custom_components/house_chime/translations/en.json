@@ -56,7 +56,7 @@
     },
     "event_source_google_unlinked": {
       "title": "Google cannot trigger {event_name} announcements",
-      "description": "`{source}` is shared with Google Assistant, but no Google account is linked to Home Assistant Cloud, so a Google Home routine cannot press it or turn it on. If such a routine is what triggers {event_name}, it will not be announced. In the Google Home app, open Settings > Works with Google, choose Home Assistant Cloud by Nabu Casa, and reconnect or add the account. Then run the routine's command on the same speaker or display to test it. If Google is not meant to trigger this source, stop sharing it with Google Assistant in Home Assistant. This clears by itself once the account is linked."
+      "description": "`{source}` is shared with Google Assistant, but no Google account is linked to Home Assistant Link (formerly Home Assistant Cloud), so a Google Home routine cannot press it or turn it on. If such a routine is what triggers {event_name}, it will not be announced. In the Google Home app, open Works with Google Home (under Devices > Add, or Settings), choose the Home Assistant service by Nabu Casa, and reconnect or add the account. Then run the routine's command on the same speaker or display to test it. If Google is not meant to trigger this source, stop sharing it with Google Assistant in Home Assistant. This clears by itself once the account is linked."
     },
     "speakers_unavailable": {
       "title": "Announcement speakers are offline",

@@ -37,7 +37,7 @@ announcements on may work, but have not been tested (see
   instead of reporting a success.
 - **It tells you before an event is missed.** It raises a Repair when an
   event's source disappears or becomes unavailable, when a button or toggle shared with
-  Google through Home Assistant Cloud has no linked Google account to press it,
+  Google through Home Assistant Link (formerly Cloud) has no linked Google account to press it,
   and when a selected speaker has been offline for 10 minutes, without waiting for the next visitor.
 
 ## Requirements

@@ -115,7 +115,7 @@ Google Home to Home Assistant for it is a Script Editor routine:
 
 1. In Home Assistant, create a helper **button** (`input_button`) with a short,
    unique name, for example "Package Arrived", and expose it to Google Assistant
-   (through Home Assistant Cloud or your own Google Assistant setup). Google sees a
+   (through Home Assistant Link, formerly Cloud, or your own Google Assistant setup). Google sees a
    button as a scene.
 2. Choose that button as House Chime's Package source.
 3. In the Google Home Script Editor, start on your camera's
@@ -128,7 +128,7 @@ Know what this route is: a voice command that a speaker or display runs. If the
 Assistant cannot find the name (because the button was renamed, deleted, or not
 synced to Google), that device says so out loud, and nothing reaches Home
 Assistant. House Chime raises a Repair if the button disappears from Home
-Assistant, or if the button is shared with Google through Home Assistant Cloud
+Assistant, or if the button is shared with Google through Home Assistant Link
 while no Google account is linked there. It cannot see the routine in Google
 Home, the words it uses, or a link made through your own Google Assistant setup. After any change on
 either side, test the whole route: say the command to the same device, or wait
