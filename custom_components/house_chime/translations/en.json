@@ -54,6 +54,10 @@
       "title": "{event_name} announcements have lost their source",
       "description": "House Chime listens to a source for {event_name}, but {problem}, so {event_name} cannot be announced. Restore the entity, or choose a different source under Announcements in House Chime options. If the source is a helper that another system (such as a Google Home routine) turns on, check that system too."
     },
+    "event_source_google_unlinked": {
+      "title": "Google cannot trigger {event_name} announcements",
+      "description": "`{source}` is shared with Google Assistant, but no Google account is linked to Home Assistant Cloud, so a Google Home routine cannot press it or turn it on. If such a routine is what triggers {event_name}, it will not be announced. In the Google Home app, open Settings > Works with Google, choose Home Assistant Cloud by Nabu Casa, and reconnect or add the account. Then run the routine's command on the same speaker or display to test it. If Google is not meant to trigger this source, stop sharing it with Google Assistant in Home Assistant. This clears by itself once the account is linked."
+    },
     "speakers_unavailable": {
       "title": "Announcement speakers are offline",
       "description": "These selected speakers have been unavailable for at least {minutes} minutes, so announcements cannot play on them: {speakers}. Check that the speakers or the amplifier behind them are on the network, or reselect the current speakers under Playback in House Chime options."

@@ -16,6 +16,8 @@ TIMESTAMP_SOURCE_DOMAINS = ("event", "button", "input_button")
 #: Entities that turn on when the event happens.
 ON_OFF_SOURCE_DOMAINS = ("binary_sensor", "input_boolean")
 SOURCE_DOMAINS = TIMESTAMP_SOURCE_DOMAINS + ON_OFF_SOURCE_DOMAINS
+#: Sources another system presses or turns on. The others report what a device saw.
+OPERATED_SOURCE_DOMAINS = ("button", "input_button", "input_boolean")
 
 
 def _domain(entity_id: str) -> str:
@@ -29,6 +31,16 @@ def event_sources(config: AnnouncementConfig) -> list[EventConfig]:
         event
         for event in config.events
         if event.enabled and event.source_entity_id and event.id != EVENT_FRONT_DOOR_APPROACH
+    ]
+
+
+def operated_sources(config: AnnouncementConfig) -> list[str]:
+    """The sources that stay silent unless a person, automation or assistant operates them."""
+
+    return [
+        event.source_entity_id
+        for event in event_sources(config)
+        if event.source_entity_id and _domain(event.source_entity_id) in OPERATED_SOURCE_DOMAINS
     ]
 
 

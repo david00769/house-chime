@@ -245,6 +245,15 @@ def _install_homeassistant_stubs() -> None:
     sys.modules["homeassistant.components.sensor"] = sensor_component
     sys.modules["homeassistant.components.binary_sensor"] = binary_sensor_component
     sys.modules["homeassistant.components.switch"] = switch_component
+    ha_component = types.ModuleType("homeassistant.components.homeassistant")
+    exposed_entities = types.ModuleType("homeassistant.components.homeassistant.exposed_entities")
+    exposed_entities.async_get_entity_settings = lambda hass, entity_id: {}
+    exposed_entities.async_listen_entity_updates = lambda hass, assistant, listener: lambda: None
+    exceptions = types.ModuleType("homeassistant.exceptions")
+    exceptions.HomeAssistantError = type("HomeAssistantError", (Exception,), {})
+    sys.modules["homeassistant.components.homeassistant"] = ha_component
+    sys.modules["homeassistant.components.homeassistant.exposed_entities"] = exposed_entities
+    sys.modules["homeassistant.exceptions"] = exceptions
     sys.modules["homeassistant.core"] = core
     sys.modules["homeassistant.const"] = const
     sys.modules["homeassistant.helpers"] = helpers

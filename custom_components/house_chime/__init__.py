@@ -58,6 +58,7 @@ from .discovery import (
     discover_people,
     is_selectable_announcement_player,
 )
+from .google_link import async_listen_google_link, sources_google_cannot_reach
 from .media import async_available_media_for_resolution
 from .models import (
     AnnouncementConfig,
@@ -78,7 +79,7 @@ from .routes import (
     normalise_playback_routes,
     validate_playback_routes,
 )
-from .sources import event_sources, source_delivers
+from .sources import event_sources, operated_sources, source_delivers
 from .status import (
     initial_status,
     record_received,
@@ -203,6 +204,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 handle_tracked_state_change,
             )
         )
+    entry.async_on_unload(
+        async_listen_google_link(hass, lambda: _schedule_setup_issue_sync(hass, data))
+    )
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
     _register_services(hass)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -792,6 +796,7 @@ async def _async_sync_setup_issues(hass: HomeAssistant, data: dict[str, Any]) ->
         data["config"],
         _state_map(hass),
         speakers_down_since=down_since,
+        google_unlinked=sources_google_cannot_reach(hass, operated_sources(data["config"])),
         now=now,
     )
     cancel = data.get("speaker_check_cancel_timer")

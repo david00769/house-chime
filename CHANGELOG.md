@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **A Repair when Google is not linked.** If an announcement's button or toggle is shared with
+  Google Assistant through Home Assistant Cloud but no Google account is linked, a Google
+  Home routine cannot operate it. The source looks healthy, so until now the first sign was a
+  missed announcement. The Repair says how to reconnect, and clears once the account is linked.
+
 ## 0.8.0
 
 Includes everything in 0.6.3. (0.7.0 was never released; its changes are here.)

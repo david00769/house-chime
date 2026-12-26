@@ -37,12 +37,14 @@ async def async_sync_setup_issues(
     states: dict[str, str],
     *,
     speakers_down_since: dict[str, datetime] | None = None,
+    google_unlinked: set[str] | None = None,
     now: datetime | None = None,
 ) -> None:
     """Synchronise actionable setup, source and sensor-health Repair issues.
 
     `speakers_down_since` maps each selected speaker that is offline (unavailable,
-    unknown or missing) to when it went offline.
+    unknown or missing) to when it went offline. `google_unlinked` holds the
+    sources shared with Google while no Google account is linked (google_link.py).
     """
 
     try:
@@ -84,6 +86,15 @@ async def async_sync_setup_issues(
         issues[f"setup_event_source_problem_{event.id}"] = (
             ("event_source_problem", {"event_name": event.name, "problem": problem})
             if problem
+            else None
+        )
+        issues[f"setup_event_source_google_unlinked_{event.id}"] = (
+            (
+                "event_source_google_unlinked",
+                {"event_name": event.name, "source": str(event.source_entity_id)},
+            )
+            if not problem and event.id in sourced
+            and event.source_entity_id in (google_unlinked or set())
             else None
         )
     offline = speakers_past_grace(speakers_down_since or {}, now or datetime.now(timezone.utc))

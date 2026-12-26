@@ -128,7 +128,9 @@ Know what this route is: a voice command that a speaker or display runs. If the
 Assistant cannot find the name (because the button was renamed, deleted, or not
 synced to Google), that device says so out loud, and nothing reaches Home
 Assistant. House Chime raises a Repair if the button disappears from Home
-Assistant, but it cannot see the routine in Google Home. After any change on
+Assistant, or if the button is shared with Google through Home Assistant Cloud
+while no Google account is linked there. It cannot see the routine in Google
+Home, the words it uses, or a link made through your own Google Assistant setup. After any change on
 either side, test the whole route: say the command to the same device, or wait
 for a real delivery, and check **Package last received**.
 
